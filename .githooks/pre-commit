@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+# Hook local: valida gobernanza SDD antes de cada commit.
+# Activar una vez con: git config core.hooksPath .githooks
+set -euo pipefail
+
+bash scripts/ci/check-memory.sh Memory.md
+bash scripts/ci/check-tasks.sh docs/specs
+bash scripts/ci/sync-index.sh docs/specs
+git add docs/specs/INDEX.md

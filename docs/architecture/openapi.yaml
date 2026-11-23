@@ -1,0 +1,1132 @@
+openapi: 3.1.0
+
+info:
+  title: GoFlex Platform API — Recepción y escaneo
+  version: 1.0.0
+  summary: Ingreso de paquetes al depósito (escaneo de QR, carga manual, duplicados y consulta).
+  description: |
+    Contrato HTTP derivado de `docs/specs/SPEC-001-recepcion-y-escaneo/spec.md`
+    (v1.0.0, `approved`). Cubre exclusivamente los requisitos RF-001 a RF-015 de
+    esa especificación.
+
+    Convenciones:
+
+    - Base path versionado: `/api/v1`.
+    - Autenticación `bearerAuth` (JWT). Los endpoints de login, refresh y RBAC
+      pertenecen a SPEC-006 y **no** se definen aquí.
+    - Errores en formato RFC 7807 (`application/problem+json`) con el miembro de
+      extensión `correlation_id` para trazabilidad.
+    - Los esquemas son contratos Pydantic y no reflejan las tablas del ORM: el
+      modelo de datos vive en `docs/architecture/erd.md`.
+    - Paginación obligatoria en listados (`page`, `page_size`, máximo 100).
+    - Fechas en ISO 8601 con zona horaria (UTC).
+
+    Trazabilidad: cada operación declara `x-requirements` con los `RF-xxx` que
+    implementa. El pipeline de CI (T-017) valida esta paridad contra la spec.
+
+servers:
+  - url: /api/v1
+    description: API versionada. El host lo resuelve el proxy inverso (Nginx).
+
+tags:
+  - name: receptions
+    description: Registro de ingresos de paquetes al depósito.
+  - name: clients
+    description: Consulta de clientes para la carga manual y la asociación posterior.
+  - name: packages
+    description: Consulta de paquetes y su historial de ingresos.
+
+security:
+  - bearerAuth: []
+
+paths:
+  /receptions/scan:
+    post:
+      tags: [receptions]
+      operationId: scanReception
+      summary: Registrar el ingreso de un paquete escaneando su QR.
+      description: |
+        Resuelve el cliente por `sender_id` (RF-003). Si el `sender_id` no existe
+        o no viene, el paquete queda registrado como externo sin cliente
+        asociado (RF-004) y puede asociarse después con
+        `POST /packages/{package_id}/associate-client`.
+
+        Si el paquete ya tiene un ingreso registrado y `confirm_duplicate` es
+        `false`, no se escribe nada y se responde `409` con
+        `requires_confirmation: true` y los datos del ingreso previo (RF-005).
+        Con `confirm_duplicate: true` se registra un nuevo ingreso conservando
+        el anterior y se responde `200` (RF-006).
+
+        Un QR que no puede interpretarse como un paquete válido se rechaza con
+        `422` y `code: invalid_qr`, sin crear ni modificar registros (RF-012).
+      x-requirements: [RF-001, RF-002, RF-003, RF-004, RF-005, RF-006, RF-012, RF-013, RF-014, RF-015]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ScanReceptionRequest'
+            examples:
+              qrCompleto:
+                summary: QR de Mercado Libre con todos los campos
+                value:
+                  id: "4212345678"
+                  sender_id: "ML-SENDER-99887"
+                  hash_code: "a3f1c9d2e5b7"
+                  security_digit: "0421"
+                  confirm_duplicate: false
+              qrSinSenderId:
+                summary: QR sin sender_id (paquete queda externo)
+                value:
+                  id: "4212345679"
+                  confirm_duplicate: false
+      responses:
+        '201':
+          description: |
+            Ingreso registrado. La respuesta incluye el código del paquete y el
+            cliente asociado (RF-001, RF-014). `is_external` es `true` cuando el
+            paquete quedó sin cliente (RF-004).
+          headers:
+            Location:
+              description: URI del paquete creado.
+              schema:
+                type: string
+                format: uri-reference
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReceptionResponse'
+              examples:
+                creado:
+                  summary: Paquete nuevo asociado a un cliente existente
+                  value:
+                    id: "7d1f3c9a-1b2c-4f5e-8a9b-0c1d2e3f4a5b"
+                    package:
+                      id: "3f2a1b4c-5d6e-4f70-8a91-b2c3d4e5f607"
+                      tracking_code: "4212345678"
+                      ml_id: "4212345678"
+                      status: received
+                      client_id: "9b8c7d6e-5f40-4a3b-9c2d-1e0f9a8b7c6d"
+                      is_external: false
+                      created_at: "2026-10-31T13:04:11.482Z"
+                    client:
+                      id: "9b8c7d6e-5f40-4a3b-9c2d-1e0f9a8b7c6d"
+                      name: "Mercado Libre"
+                      external_id: "ML-SENDER-99887"
+                      client_kind: regular
+                      created_at: "2026-10-20T09:00:00.000Z"
+                    is_external: false
+                    source: qr
+                    occurred_at: "2026-10-31T13:04:11.480Z"
+                    created_at: "2026-10-31T13:04:11.482Z"
+                    duplicate_confirmed: false
+                    previous_reception_id: null
+                    registered_by:
+                      id: "1a2b3c4d-5e6f-4071-8293-a4b5c6d7e8f9"
+                      display_name: "Operador Depósito 01"
+                creadoExterno:
+                  summary: Paquete externo sin cliente asociado (RF-004)
+                  value:
+                    id: "8e2a4d1b-2c3d-4e5f-9a0b-1c2d3e4f5a6b"
+                    package:
+                      id: "4a3b2c1d-6e5f-4071-8a92-c3d4e5f60718"
+                      tracking_code: "4212345679"
+                      ml_id: "4212345679"
+                      status: received
+                      client_id: null
+                      is_external: true
+                      created_at: "2026-10-31T13:10:02.115Z"
+                    client: null
+                    is_external: true
+                    source: qr
+                    occurred_at: "2026-10-31T13:10:02.113Z"
+                    created_at: "2026-10-31T13:10:02.115Z"
+                    duplicate_confirmed: false
+                    previous_reception_id: null
+                    registered_by:
+                      id: "1a2b3c4d-5e6f-4071-8293-a4b5c6d7e8f9"
+                      display_name: "Operador Depósito 01"
+        '200':
+          description: |
+            Duplicado confirmado. Se registró un nuevo ingreso y se conservó el
+            historial del anterior (RF-006).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReceptionResponse'
+              examples:
+                duplicadoConfirmado:
+                  summary: Reingreso confirmado
+                  value:
+                    id: "c1d2e3f4-a5b6-4c7d-8e9f-0a1b2c3d4e5f"
+                    package:
+                      id: "3f2a1b4c-5d6e-4f70-8a91-b2c3d4e5f607"
+                      tracking_code: "4212345678"
+                      ml_id: "4212345678"
+                      status: received
+                      client_id: "9b8c7d6e-5f40-4a3b-9c2d-1e0f9a8b7c6d"
+                      is_external: false
+                      created_at: "2026-10-31T13:04:11.482Z"
+                    client:
+                      id: "9b8c7d6e-5f40-4a3b-9c2d-1e0f9a8b7c6d"
+                      name: "Mercado Libre"
+                      external_id: "ML-SENDER-99887"
+                      client_kind: regular
+                      created_at: "2026-10-20T09:00:00.000Z"
+                    is_external: false
+                    source: qr
+                    occurred_at: "2026-10-31T14:22:35.901Z"
+                    created_at: "2026-10-31T14:22:35.903Z"
+                    duplicate_confirmed: true
+                    previous_reception_id: "7d1f3c9a-1b2c-4f5e-8a9b-0c1d2e3f4a5b"
+                    registered_by:
+                      id: "2b3c4d5e-6f70-4182-93a4-b5c6d7e8f901"
+                      display_name: "Supervisor Depósito"
+        '409':
+          description: |
+            El paquete ya fue ingresado y falta confirmación explícita (RF-005).
+            No se modificó ningún registro. El cliente debe reintentar con
+            `confirm_duplicate: true` para registrar el reingreso (RF-006) o
+            descartar la operación (RF-007).
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/DuplicateReceptionProblem'
+              examples:
+                requiereConfirmacion:
+                  summary: Duplicado detectado
+                  value:
+                    type: "https://goflex.local/problems/duplicate-package"
+                    title: "El paquete ya fue ingresado"
+                    status: 409
+                    detail: "El paquete 4212345678 ya tiene un ingreso registrado el 2026-10-31T13:04:11Z."
+                    instance: "/api/v1/receptions/scan"
+                    code: duplicate_package
+                    correlation_id: "b1e4c7d2-8f3a-4c5b-9d6e-2a7f0b1c3d4e"
+                    requires_confirmation: true
+                    previous_reception:
+                      id: "7d1f3c9a-1b2c-4f5e-8a9b-0c1d2e3f4a5b"
+                      source: qr
+                      occurred_at: "2026-10-31T13:04:11.480Z"
+                      created_at: "2026-10-31T13:04:11.482Z"
+                      duplicate_confirmed: false
+                      previous_reception_id: null
+                      registered_by:
+                        id: "1a2b3c4d-5e6f-4071-8293-a4b5c6d7e8f9"
+                        display_name: "Operador Depósito 01"
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          description: |
+            QR inválido (RF-012) o cuerpo mal formado. En ningún caso se crea o
+            modifica un registro.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+              examples:
+                qrInvalido:
+                  summary: El código no corresponde a un paquete válido
+                  value:
+                    type: "https://goflex.local/problems/invalid-qr"
+                    title: "Código de paquete inválido"
+                    status: 422
+                    detail: "El código escaneado no corresponde a un paquete válido."
+                    instance: "/api/v1/receptions/scan"
+                    code: invalid_qr
+                    correlation_id: "5c6d7e8f-9a0b-4c1d-8e2f-3a4b5c6d7e8f"
+                validacion:
+                  summary: Falta el campo obligatorio id
+                  value:
+                    type: "https://goflex.local/problems/validation-error"
+                    title: "Error de validación"
+                    status: 422
+                    detail: "El cuerpo de la petición no es válido."
+                    instance: "/api/v1/receptions/scan"
+                    code: validation_error
+                    correlation_id: "5c6d7e8f-9a0b-4c1d-8e2f-3a4b5c6d7e8f"
+                    errors:
+                      - field: id
+                        message: "Field required"
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /receptions/manual:
+    post:
+      tags: [receptions]
+      operationId: createManualReception
+      summary: Registrar el ingreso de un paquete sin QR.
+      description: |
+        Carga manual para paquetes sin QR o con QR ilegible (RF-008).
+
+        Obligatorios: `tracking_code`, `client_name`, `recipient_name`, `address`
+        y `phone` (RF-010). Opcionales: `weight_grams`, `length_cm`,
+        `width_cm`, `height_cm` y `description`.
+
+        Resolución del cliente (RF-011): si viene `client_external_id` se
+        reutiliza el cliente externo con ese ID o se crea uno nuevo; si no
+        viene, el paquete se asocia al cliente genérico `EXTERNO`. Nunca se
+        crean clientes de tipo `regular` desde este endpoint.
+      x-requirements: [RF-008, RF-009, RF-010, RF-011, RF-013, RF-014]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ManualReceptionRequest'
+            examples:
+              conClienteExterno:
+                summary: Carga manual con ID de cliente externo
+                value:
+                  tracking_code: "GF-2026-000123"
+                  client_name: "Distribuidora Sur"
+                  client_external_id: "EXT-4471"
+                  recipient_name: "María López"
+                  address: "Av. Rivadavia 1234, CABA"
+                  phone: "+5491122334455"
+                  weight_grams: 2500
+                  length_cm: 40.5
+                  width_cm: 30.0
+                  height_cm: 15.0
+                  description: "Caja de cartón, frágil"
+              sinIdCliente:
+                summary: Carga manual sin ID de cliente (genérico EXTERNO)
+                value:
+                  tracking_code: "GF-2026-000124"
+                  client_name: "Consumidor final"
+                  recipient_name: "Juan Pérez"
+                  address: "San Martín 456, Rosario"
+                  phone: "+5493415566778"
+      responses:
+        '201':
+          description: |
+            Ingreso manual registrado. La respuesta incluye el código y el
+            cliente asociado (RF-014); `is_external` es `true` cuando se usó un
+            cliente externo o el genérico `EXTERNO`.
+          headers:
+            Location:
+              description: URI del paquete creado.
+              schema:
+                type: string
+                format: uri-reference
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReceptionResponse'
+              examples:
+                creado:
+                  summary: Paquete manual con cliente externo reutilizado
+                  value:
+                    id: "d4e5f607-1829-4a3b-8c4d-5e6f70819203"
+                    package:
+                      id: "e5f60718-293a-4b4c-8d5e-6f7081920304"
+                      tracking_code: "GF-2026-000123"
+                      ml_id: null
+                      status: received
+                      client_id: "f6071829-3a4b-4c5d-8e6f-708192030405"
+                      is_external: true
+                      created_at: "2026-10-31T15:01:44.201Z"
+                    client:
+                      id: "f6071829-3a4b-4c5d-8e6f-708192030405"
+                      name: "Distribuidora Sur"
+                      external_id: "EXT-4471"
+                      client_kind: external
+                      created_at: "2026-10-31T15:01:44.199Z"
+                    is_external: true
+                    source: manual
+                    occurred_at: "2026-10-31T15:01:44.199Z"
+                    created_at: "2026-10-31T15:01:44.201Z"
+                    duplicate_confirmed: false
+                    previous_reception_id: null
+                    registered_by:
+                      id: "1a2b3c4d-5e6f-4071-8293-a4b5c6d7e8f9"
+                      display_name: "Operador Depósito 01"
+        '409':
+          description: |
+            El `tracking_code` ya existe. SPEC-001 no define el flujo de
+            confirmación de duplicados para la carga manual: el contrato
+            devuelve conflicto sin confirmación (ver §Diferido del contrato).
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+              examples:
+                codigoDuplicado:
+                  summary: Código de seguimiento ya registrado
+                  value:
+                    type: "https://goflex.local/problems/duplicate-tracking-code"
+                    title: "Código de seguimiento duplicado"
+                    status: 409
+                    detail: "Ya existe un paquete con el código GF-2026-000123."
+                    instance: "/api/v1/receptions/manual"
+                    code: duplicate_tracking_code
+                    correlation_id: "a7b8c9d0-e1f2-4a3b-8c4d-5e6f70819203"
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /clients:
+    get:
+      tags: [clients]
+      operationId: searchClients
+      summary: Buscar clientes por nombre o por ID.
+      description: |
+        Búsqueda paginada para la carga manual (RF-009) y para elegir el cliente
+        destino de una asociación posterior (RF-004).
+
+        - `search` compara de forma parcial y sin distinguir mayúsculas contra
+          `name` y `external_id`.
+        - `external_id` filtra por coincidencia exacta y puede combinarse con
+          `search`.
+        - Sin filtros, devuelve todos los clientes paginados (incluido el
+          genérico `EXTERNO`).
+      x-requirements: [RF-009, RF-011]
+      parameters:
+        - name: search
+          in: query
+          required: false
+          description: Texto libre a buscar en el nombre o en el ID del cliente.
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 200
+        - name: external_id
+          in: query
+          required: false
+          description: ID externo del cliente (coincidencia exacta).
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 128
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: Página de clientes que coinciden con los filtros.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ClientPage'
+              examples:
+                busqueda:
+                  summary: Resultado de búsqueda por nombre
+                  value:
+                    items:
+                      - id: "f6071829-3a4b-4c5d-8e6f-708192030405"
+                        name: "Distribuidora Sur"
+                        external_id: "EXT-4471"
+                        client_kind: external
+                        created_at: "2026-10-31T15:01:44.199Z"
+                    page: 1
+                    page_size: 20
+                    total: 1
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /packages:
+    get:
+      tags: [packages]
+      operationId: listPackages
+      summary: Listar paquetes y filtrar por código de seguimiento.
+      description: |
+        Consulta paginada de paquetes. El filtro `tracking_code` es exacto
+        (el código es único). El historial de ingresos se obtiene en
+        `GET /packages/{package_id}`.
+      x-requirements: [RF-001, RF-014]
+      parameters:
+        - name: tracking_code
+          in: query
+          required: false
+          description: Código de seguimiento exacto del paquete.
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 64
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: Página de paquetes.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PackagePage'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /packages/{package_id}:
+    get:
+      tags: [packages]
+      operationId: getPackage
+      summary: Obtener un paquete y su historial de ingresos.
+      description: |
+        Devuelve los datos del paquete, el cliente asociado (o `null` si es
+        externo) y la lista completa de ingresos ordenada por `occurred_at`
+        ascendente (RF-006, RF-014).
+      x-requirements: [RF-001, RF-004, RF-006, RF-014]
+      parameters:
+        - $ref: '#/components/parameters/PackageId'
+      responses:
+        '200':
+          description: Detalle del paquete con su historial de ingresos.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PackageDetail'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          description: El paquete no existe.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+              examples:
+                noEncontrado:
+                  summary: Paquete inexistente
+                  value:
+                    type: "https://goflex.local/problems/package-not-found"
+                    title: "Paquete no encontrado"
+                    status: 404
+                    detail: "No existe un paquete con el identificador indicado."
+                    instance: "/api/v1/packages/3f2a1b4c-5d6e-4f70-8a91-b2c3d4e5f607"
+                    code: package_not_found
+                    correlation_id: "0f1e2d3c-4b5a-4968-8776-655443322110"
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /packages/{package_id}/associate-client:
+    post:
+      tags: [packages]
+      operationId: associatePackageClient
+      summary: Asociar manualmente un cliente a un paquete externo.
+      description: |
+        Cierra el caso de RF-004 (paquete ingresado como externo por
+        `sender_id` desconocido) y aplica la regla de RF-011.
+
+        Dos modos mutuamente excluyentes:
+
+        - `client_id`: asociar a un cliente existente, normalmente elegido con
+          `GET /clients`.
+        - `client_name` (+ `client_external_id` opcional): crear o reutilizar un
+          cliente externo; sin `client_external_id` se usa el genérico
+          `EXTERNO`.
+
+        Solo se permite sobre paquetes que hoy no tienen cliente. Un paquete ya
+        asociado responde `409` (`package_already_associated`).
+      x-requirements: [RF-004, RF-011]
+      parameters:
+        - $ref: '#/components/parameters/PackageId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - $ref: '#/components/schemas/AssociateExistingClientRequest'
+                - $ref: '#/components/schemas/AssociateExternalClientRequest'
+              description: Un único modo de asociación por petición.
+            examples:
+              clienteExistente:
+                summary: Asociar a un cliente existente
+                value:
+                  client_id: "9b8c7d6e-5f40-4a3b-9c2d-1e0f9a8b7c6d"
+              clienteExterno:
+                summary: Crear o reutilizar un cliente externo
+                value:
+                  client_name: "Distribuidora Sur"
+                  client_external_id: "EXT-4471"
+      responses:
+        '200':
+          description: Paquete actualizado con el cliente asociado.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PackageDetail'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: El paquete o el cliente indicado no existe.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+              examples:
+                paqueteNoEncontrado:
+                  summary: Paquete inexistente
+                  value:
+                    type: "https://goflex.local/problems/package-not-found"
+                    title: "Paquete no encontrado"
+                    status: 404
+                    detail: "No existe un paquete con el identificador indicado."
+                    instance: "/api/v1/packages/3f2a1b4c-5d6e-4f70-8a91-b2c3d4e5f607/associate-client"
+                    code: package_not_found
+                    correlation_id: "0f1e2d3c-4b5a-4968-8776-655443322110"
+                clienteNoEncontrado:
+                  summary: Cliente inexistente
+                  value:
+                    type: "https://goflex.local/problems/client-not-found"
+                    title: "Cliente no encontrado"
+                    status: 404
+                    detail: "No existe un cliente con el identificador indicado."
+                    instance: "/api/v1/packages/3f2a1b4c-5d6e-4f70-8a91-b2c3d4e5f607/associate-client"
+                    code: client_not_found
+                    correlation_id: "0f1e2d3c-4b5a-4968-8776-655443322110"
+        '409':
+          description: El paquete ya tiene un cliente asociado.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+              examples:
+                yaAsociado:
+                  summary: El paquete no es externo
+                  value:
+                    type: "https://goflex.local/problems/package-already-associated"
+                    title: "El paquete ya tiene un cliente asociado"
+                    status: 409
+                    detail: "Solo los paquetes externos sin cliente pueden asociarse."
+                    instance: "/api/v1/packages/3f2a1b4c-5d6e-4f70-8a91-b2c3d4e5f607/associate-client"
+                    code: package_already_associated
+                    correlation_id: "0f1e2d3c-4b5a-4968-8776-655443322110"
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: |
+        JWT de acceso de vida corta emitido por el módulo de acceso (SPEC-006,
+        fuera del alcance de SPEC-001). Se espera el header
+        `Authorization: Bearer <token>`. No se definen endpoints de login ni
+        refresh en este contrato.
+
+  parameters:
+    Page:
+      name: page
+      in: query
+      required: false
+      description: Número de página, base 1.
+      schema:
+        type: integer
+        minimum: 1
+        default: 1
+    PageSize:
+      name: page_size
+      in: query
+      required: false
+      description: Tamaño de página. Máximo 100.
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 20
+    PackageId:
+      name: package_id
+      in: path
+      required: true
+      description: Identificador interno del paquete.
+      schema:
+        type: string
+        format: uuid
+
+  responses:
+    Unauthorized:
+      description: Falta el token o es inválido/expirado.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          examples:
+            noAutenticado:
+              summary: Token ausente o inválido
+              value:
+                type: "https://goflex.local/problems/unauthorized"
+                title: "No autenticado"
+                status: 401
+                detail: "Se requiere un token de acceso válido."
+                instance: "/api/v1/receptions/scan"
+                code: unauthorized
+                correlation_id: "1f2e3d4c-5b6a-4978-8695-5443322110ff"
+    Forbidden:
+      description: El usuario autenticado no tiene permiso de recepción.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          examples:
+            sinPermiso:
+              summary: Sin permiso de recepción
+              value:
+                type: "https://goflex.local/problems/forbidden"
+                title: "Acceso denegado"
+                status: 403
+                detail: "El usuario no tiene permiso para registrar ingresos."
+                instance: "/api/v1/receptions/scan"
+                code: forbidden
+                correlation_id: "2a3b4c5d-6e7f-4081-92a3-b4c5d6e7f809"
+    UnprocessableEntity:
+      description: El cuerpo o los parámetros no cumplen el contrato.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          examples:
+            validacion:
+              summary: Error de validación de campos
+              value:
+                type: "https://goflex.local/problems/validation-error"
+                title: "Error de validación"
+                status: 422
+                detail: "El cuerpo de la petición no es válido."
+                instance: "/api/v1/receptions/manual"
+                code: validation_error
+                correlation_id: "3b4c5d6e-7f80-4192-a3b4-c5d6e7f8091a"
+                errors:
+                  - field: phone
+                    message: "Field required"
+    InternalServerError:
+      description: Error no controlado. No expone stack traces ni datos del QR.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          examples:
+            errorInterno:
+              summary: Error interno
+              value:
+                type: "https://goflex.local/problems/internal-error"
+                title: "Error interno"
+                status: 500
+                detail: "Ocurrió un error inesperado. Contacte al administrador con el correlation_id."
+                instance: "/api/v1/receptions/scan"
+                code: internal_error
+                correlation_id: "4c5d6e7f-8091-42a3-b4c5-d6e7f8091a2b"
+
+  schemas:
+    ReceptionSource:
+      type: string
+      description: Origen del ingreso.
+      enum: [qr, manual]
+
+    ClientKind:
+      type: string
+      description: |
+        `regular`: cliente dado de alta en el sistema.
+        `external`: cliente externo reutilizable por `external_id` (RF-011).
+        `generic`: cliente genérico `EXTERNO`, sin ID (RF-011).
+      enum: [regular, external, generic]
+
+    PackageStatus:
+      type: string
+      description: |
+        Estado del paquete. SPEC-001 solo define `received` (ingresado en
+        depósito). Los estados posteriores se incorporan con SPEC-002/003/004.
+      enum: [received]
+
+    ScanReceptionRequest:
+      type: object
+      additionalProperties: false
+      description: |
+        Contenido del QR de Mercado Libre más el flag de confirmación. Los
+        campos del QR no se registran en logs ni en mensajes de error.
+      required: [id]
+      properties:
+        id:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: Identificador único del envío en el QR (`id`). Es el código del paquete (RF-002).
+        sender_id:
+          type: [string, 'null']
+          maxLength: 128
+          description: Identificador del cliente remitente (`sender_id`). Si falta o no existe, el paquete queda externo (RF-004).
+        hash_code:
+          type: [string, 'null']
+          maxLength: 256
+          description: Hash de seguridad del envío. Se almacena sin validar (RF-015).
+        security_digit:
+          type: [string, 'null']
+          maxLength: 16
+          description: Dígito de seguridad para la entrega. Se almacena sin validar (RF-015).
+        confirm_duplicate:
+          type: boolean
+          default: false
+          description: |
+            `false` (por defecto): si el paquete ya fue ingresado se responde
+            `409` sin escribir nada (RF-005). `true`: se registra el reingreso
+            conservando el historial (RF-006).
+
+    ManualReceptionRequest:
+      type: object
+      additionalProperties: false
+      description: Datos de la carga manual (RF-008, RF-010, RF-011).
+      required: [tracking_code, client_name, recipient_name, address, phone]
+      properties:
+        tracking_code:
+          type: string
+          minLength: 1
+          maxLength: 64
+          description: Código de seguimiento del paquete (RF-010).
+        client_name:
+          type: string
+          minLength: 1
+          maxLength: 200
+          description: Nombre del cliente (RF-010). Se usa para crear o reutilizar el cliente externo (RF-011).
+        client_external_id:
+          type: [string, 'null']
+          maxLength: 128
+          description: |
+            ID del cliente. Si se provee, el cliente externo se reutiliza o crea
+            por este ID; si se omite, se usa el cliente genérico `EXTERNO`
+            (RF-011).
+        recipient_name:
+          type: string
+          minLength: 1
+          maxLength: 200
+          description: Nombre del destinatario (RF-010).
+        address:
+          type: string
+          minLength: 1
+          maxLength: 500
+          description: Dirección de entrega (RF-010).
+        phone:
+          type: string
+          minLength: 1
+          maxLength: 32
+          description: Teléfono de contacto (RF-010).
+        weight_grams:
+          type: [integer, 'null']
+          minimum: 1
+          maximum: 1000000
+          description: Peso en gramos (opcional, RF-010).
+        length_cm:
+          type: [number, 'null']
+          exclusiveMinimum: 0
+          maximum: 10000
+          description: Largo en centímetros (opcional, RF-010).
+        width_cm:
+          type: [number, 'null']
+          exclusiveMinimum: 0
+          maximum: 10000
+          description: Ancho en centímetros (opcional, RF-010).
+        height_cm:
+          type: [number, 'null']
+          exclusiveMinimum: 0
+          maximum: 10000
+          description: Alto en centímetros (opcional, RF-010).
+        description:
+          type: [string, 'null']
+          maxLength: 1000
+          description: Descripción libre del paquete (opcional, RF-010).
+
+    AssociateExistingClientRequest:
+      type: object
+      additionalProperties: false
+      required: [client_id]
+      properties:
+        client_id:
+          type: string
+          format: uuid
+          description: Cliente existente al que se asocia el paquete.
+
+    AssociateExternalClientRequest:
+      type: object
+      additionalProperties: false
+      required: [client_name]
+      properties:
+        client_name:
+          type: string
+          minLength: 1
+          maxLength: 200
+          description: Nombre del cliente externo.
+        client_external_id:
+          type: [string, 'null']
+          maxLength: 128
+          description: ID del cliente externo; permite reutilizarlo (RF-011). Si se omite, se usa el genérico `EXTERNO`.
+
+    UserSummary:
+      type: object
+      additionalProperties: false
+      required: [id, display_name]
+      description: Usuario que registró el ingreso (RF-013).
+      properties:
+        id:
+          type: string
+          format: uuid
+        display_name:
+          type: string
+
+    ClientRead:
+      type: object
+      additionalProperties: false
+      required: [id, name, external_id, client_kind, created_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        external_id:
+          type: [string, 'null']
+          description: `sender_id` de Mercado Libre o ID ingresado en la carga manual.
+        client_kind:
+          $ref: '#/components/schemas/ClientKind'
+        created_at:
+          type: string
+          format: date-time
+
+    PackageSummary:
+      type: object
+      additionalProperties: false
+      required: [id, tracking_code, ml_id, status, client_id, is_external, created_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        tracking_code:
+          type: string
+          description: Código del paquete que se muestra al operador (RF-001, RF-014).
+        ml_id:
+          type: [string, 'null']
+          description: `id` del QR de Mercado Libre; `null` en paquetes manuales.
+        status:
+          $ref: '#/components/schemas/PackageStatus'
+        client_id:
+          type: [string, 'null']
+          format: uuid
+          description: `null` cuando el paquete es externo y aún no se asoció (RF-004).
+        is_external:
+          type: boolean
+          description: Derivado de `client_id IS NULL`. Indica que el paquete espera asociación manual (RF-004).
+        created_at:
+          type: string
+          format: date-time
+
+    PackageDetail:
+      allOf:
+        - $ref: '#/components/schemas/PackageSummary'
+        - type: object
+          required: [recipient_name, address, phone, weight_grams, length_cm, width_cm, height_cm, description, client, receptions]
+          properties:
+            recipient_name:
+              type: [string, 'null']
+            address:
+              type: [string, 'null']
+            phone:
+              type: [string, 'null']
+            weight_grams:
+              type: [integer, 'null']
+            length_cm:
+              type: [number, 'null']
+            width_cm:
+              type: [number, 'null']
+            height_cm:
+              type: [number, 'null']
+            description:
+              type: [string, 'null']
+            client:
+              oneOf:
+                - $ref: '#/components/schemas/ClientRead'
+                - type: 'null'
+            receptions:
+              type: array
+              description: Historial completo de ingresos, ordenado por `occurred_at` ascendente (RF-006).
+              items:
+                $ref: '#/components/schemas/ReceptionRead'
+
+    ReceptionRead:
+      type: object
+      additionalProperties: false
+      required: [id, source, occurred_at, created_at, duplicate_confirmed, previous_reception_id, registered_by]
+      properties:
+        id:
+          type: string
+          format: uuid
+        source:
+          $ref: '#/components/schemas/ReceptionSource'
+        occurred_at:
+          type: string
+          format: date-time
+          description: Fecha y hora del ingreso, generada en el servidor (RF-013).
+        created_at:
+          type: string
+          format: date-time
+          description: Momento de persistencia del registro.
+        duplicate_confirmed:
+          type: boolean
+          description: `true` si el operador confirmó el reingreso de un duplicado (RF-006).
+        previous_reception_id:
+          type: [string, 'null']
+          format: uuid
+          description: Ingreso anterior conservado en el historial (RF-006).
+        registered_by:
+          $ref: '#/components/schemas/UserSummary'
+
+    ReceptionResponse:
+      type: object
+      additionalProperties: false
+      description: Confirmación del ingreso con el código del paquete y el cliente asociado (RF-014).
+      required: [id, package, client, is_external, source, occurred_at, created_at, duplicate_confirmed, previous_reception_id, registered_by]
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: Identificador del ingreso.
+        package:
+          $ref: '#/components/schemas/PackageSummary'
+        client:
+          oneOf:
+            - $ref: '#/components/schemas/ClientRead'
+            - type: 'null'
+          description: Cliente asociado; `null` si el paquete quedó externo (RF-004).
+        is_external:
+          type: boolean
+          description: `true` si el paquete no tiene cliente asociado.
+        source:
+          $ref: '#/components/schemas/ReceptionSource'
+        occurred_at:
+          type: string
+          format: date-time
+        created_at:
+          type: string
+          format: date-time
+        duplicate_confirmed:
+          type: boolean
+        previous_reception_id:
+          type: [string, 'null']
+          format: uuid
+        registered_by:
+          $ref: '#/components/schemas/UserSummary'
+
+    ClientPage:
+      type: object
+      additionalProperties: false
+      required: [items, page, page_size, total]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ClientRead'
+        page:
+          type: integer
+          minimum: 1
+        page_size:
+          type: integer
+          minimum: 1
+          maximum: 100
+        total:
+          type: integer
+          minimum: 0
+
+    PackagePage:
+      type: object
+      additionalProperties: false
+      required: [items, page, page_size, total]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/PackageSummary'
+        page:
+          type: integer
+          minimum: 1
+        page_size:
+          type: integer
+          minimum: 1
+          maximum: 100
+        total:
+          type: integer
+          minimum: 0
+
+    FieldError:
+      type: object
+      additionalProperties: false
+      required: [field, message]
+      properties:
+        field:
+          type: string
+          description: Nombre del campo inválido.
+        message:
+          type: string
+
+    Problem:
+      type: object
+      additionalProperties: true
+      description: |
+        Error en formato RFC 7807 (`application/problem+json`). Los miembros
+        `code`, `correlation_id` y `errors` son extensiones del estándar.
+      required: [type, title, status, code, correlation_id]
+      properties:
+        type:
+          type: string
+          format: uri
+          description: URI que identifica el tipo de problema.
+        title:
+          type: string
+          description: Resumen legible y estable del tipo de problema.
+        status:
+          type: integer
+          minimum: 400
+          maximum: 599
+          description: Código HTTP repetido por conveniencia.
+        detail:
+          type: string
+          description: Explicación específica. Nunca incluye datos del QR ni stack traces.
+        instance:
+          type: string
+          format: uri-reference
+          description: Ruta del endpoint que originó el error.
+        code:
+          type: string
+          description: |
+            Código estable para el cliente. Valores usados en este contrato:
+            `validation_error`, `invalid_qr`, `duplicate_package`,
+            `duplicate_tracking_code`, `package_not_found`,
+            `client_not_found`, `package_already_associated`, `unauthorized`,
+            `forbidden`, `internal_error`.
+        correlation_id:
+          type: string
+          description: Identificador de correlación para buscar el evento en los logs.
+        errors:
+          type: array
+          description: Detalle por campo (solo en errores de validación).
+          items:
+            $ref: '#/components/schemas/FieldError'
+
+    DuplicateReceptionProblem:
+      allOf:
+        - $ref: '#/components/schemas/Problem'
+        - type: object
+          required: [requires_confirmation, previous_reception]
+          properties:
+            requires_confirmation:
+              type: boolean
+              const: true
+              description: Indica al cliente que debe confirmar explícitamente el reingreso (RF-005).
+            previous_reception:
+              $ref: '#/components/schemas/ReceptionRead'

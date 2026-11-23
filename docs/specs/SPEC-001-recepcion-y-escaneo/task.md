@@ -1,0 +1,35 @@
+# task.md — SPEC-001 Recepción y escaneo
+> Progreso: 12/20 (60%) · Actualizado: 2026-11-08
+
+Checklist de implementación de SPEC-001. Solo dos estados: `[ ]` pendiente y
+`[x]` terminada. Cada tarea referencia al menos un `RF-xxx` de `spec.md`.
+
+## Backend
+- [x] T-001 — Parsear el QR y validar `id` y `sender_id`; rechazar códigos inválidos · RF-001/RF-002/RF-012 · @backend-dev-agent · AC: QR válido registra; QR inválido devuelve error descriptivo
+- [x] T-002 — Resolver cliente por `sender_id`; si no existe, marcarlo externo y permitir asociación posterior · RF-003/RF-004 · @backend-dev-agent · AC: cliente existente se asocia; inexistente queda externo
+- [x] T-003 — Detectar duplicados, solicitar confirmación y conservar historial de ingresos · RF-005/RF-006/RF-007 · @backend-dev-agent · AC: duplicado confirmado crea nuevo ingreso; rechazado no modifica nada
+- [x] T-004 — Endpoint de carga manual con búsqueda por nombre/ID y validación de campos obligatorios · RF-008/RF-009/RF-010 · @backend-dev-agent · AC: campos faltantes bloquean el alta; búsqueda devuelve coincidencias
+- [x] T-005 — Crear o reutilizar cliente externo por nombre/ID; genérico `EXTERNO` si no hay ID · RF-011 · @backend-dev-agent · AC: cliente externo reutilizable por ID
+- [x] T-006 — Registrar usuario, fecha y hora en cada ingreso · RF-013 · @backend-dev-agent · AC: todo ingreso tiene auditoría completa
+- [x] T-007 — Almacenar `hash_code` y `security_digit` sin validarlos en recepción · RF-015 · @backend-dev-agent · AC: campos persistidos y disponibles para la entrega
+- [x] T-008 — Devolver confirmación con código de paquete y cliente asociado · RF-014 · @backend-dev-agent · AC: la respuesta incluye ambos datos
+
+## Frontend Web
+- [x] T-009 — Pantalla web de respaldo: registrar ingresos pegando el contenido del QR, con feedback de éxito, error y código inválido · RF-001/RF-012/RF-014 · @frontend-web-agent · AC: cada resultado muestra mensaje y datos del paquete
+- [x] T-010 — Modal de confirmación de duplicado con opciones ingresar/rechazar · RF-005/RF-006/RF-007 · @frontend-web-agent · AC: la decisión del operador se respeta y se muestra el resultado
+- [x] T-011 — Formulario de carga manual con búsqueda de cliente y validaciones · RF-008/RF-009/RF-010 · @frontend-web-agent · AC: no se envía con campos obligatorios vacíos
+- [x] T-012 — Indicador de cliente externo y asociación manual posterior · RF-011 · @frontend-web-agent · AC: el paquete externo se distingue y permite asociación
+
+## Mobile Android
+- [ ] T-018 — Escanear el QR con la cámara y enviar `id`, `sender_id`, `hash_code` y `security_digit` · RF-001/RF-002/RF-012 · @mobile-dev-agent · AC: QR válido registra; QR inválido muestra el motivo sin escribir
+- [ ] T-019 — Confirmar o rechazar el reingreso de un duplicado desde la app · RF-005/RF-006/RF-007 · @mobile-dev-agent · AC: la decisión se respeta y se muestra el resultado
+- [ ] T-020 — Mostrar la confirmación con código y cliente, incluido el paquete externo · RF-004/RF-014 · @mobile-dev-agent · AC: el paquete externo se distingue y permite asociación posterior
+
+## QA / Auditoría
+- [ ] T-013 — Tests unitarios de parsing, duplicados y cliente externo · RF-001/RF-002/RF-003/RF-005/RF-011 · @qa-security-agent · AC: cobertura ≥ 80% en los módulos afectados
+- [ ] T-014 — Tests de integración del flujo de escaneo y carga manual · RF-001/RF-008/RF-009/RF-010/RF-014 · @qa-security-agent · AC: flujo completo en verde
+- [ ] T-015 — Tests de concurrencia y QR inválido · RF-005/RF-012 · @qa-security-agent · AC: dos escaneos simultáneos no duplican sin confirmación
+
+## DevOps
+- [ ] T-016 — Migración de BD para ingresos, duplicados y auditoría · RF-005/RF-013/RF-015 · @devops-agent · AC: migración reversible y aplicada en staging
+- [ ] T-017 — Validar paridad OpenAPI/spec en CI · RF-001/RF-014 · @devops-agent · AC: el pipeline falla si un endpoint no está en la spec

@@ -1,0 +1,98 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+
+  // Estándares compartidos por todos los agentes.
+  "instructions": ["docs/engineering-standards.md"],
+
+  // Línea base de seguridad. Los agentes amplían o restringen según su rol.
+  "permissions": [
+    { "action": "read", "resource": "*", "effect": "allow" },
+    { "action": "read", "resource": "*.env", "effect": "deny" },
+    { "action": "read", "resource": "*.env.*", "effect": "deny" },
+    { "action": "read", "resource": "*.env.example", "effect": "allow" },
+
+    { "action": "glob", "resource": "*", "effect": "allow" },
+    { "action": "grep", "resource": "*", "effect": "allow" },
+    { "action": "execute", "resource": "*", "effect": "allow" },
+    { "action": "question", "resource": "*", "effect": "allow" },
+    { "action": "skill", "resource": "*", "effect": "allow" },
+
+    // Por defecto se pregunta antes de escribir. Los agentes especializados
+    // restringen su alcance; los auxiliares no editan (se refuerza abajo).
+    { "action": "edit", "resource": "*", "effect": "ask" },
+
+    // Shell: se pregunta por defecto y se permiten comandos de lectura.
+    { "action": "shell", "resource": "*", "effect": "ask" },
+    { "action": "shell", "resource": "git status *", "effect": "allow" },
+    { "action": "shell", "resource": "git diff *", "effect": "allow" },
+    { "action": "shell", "resource": "git log *", "effect": "allow" },
+    { "action": "shell", "resource": "git show *", "effect": "allow" },
+    { "action": "shell", "resource": "git branch *", "effect": "allow" },
+    { "action": "shell", "resource": "git remote *", "effect": "allow" },
+    { "action": "shell", "resource": "git rev-parse *", "effect": "allow" },
+    { "action": "shell", "resource": "bash scripts/ci/*", "effect": "allow" },
+
+    // Prohibiciones duras.
+    { "action": "shell", "resource": "git push origin main*", "effect": "deny" },
+    { "action": "shell", "resource": "git push origin staging*", "effect": "deny" },
+    { "action": "shell", "resource": "git push --force*", "effect": "deny" },
+    { "action": "shell", "resource": "git push -f*", "effect": "deny" },
+    { "action": "shell", "resource": "git reset --hard *", "effect": "deny" },
+    { "action": "shell", "resource": "git clean -fd *", "effect": "deny" },
+    { "action": "shell", "resource": "rm -rf *", "effect": "deny" },
+    { "action": "shell", "resource": "sudo *", "effect": "deny" },
+    { "action": "shell", "resource": "chmod 777 *", "effect": "deny" },
+    { "action": "shell", "resource": "docker system prune *", "effect": "deny" },
+
+    // Acceso externo y web bajo aprobación.
+    { "action": "external_directory", "resource": "*", "effect": "ask" },
+    { "action": "webfetch", "resource": "*", "effect": "ask" },
+    { "action": "websearch", "resource": "*", "effect": "ask" },
+
+    // Solo el orquestador puede lanzar subagentes (se habilita abajo).
+    { "action": "subagent", "resource": "*", "effect": "deny" }
+  ],
+
+  "agents": {
+    // El agente principal orquesta y edita con aprobación explícita.
+    "build": {
+      "permissions": [
+        { "action": "edit", "resource": "*", "effect": "ask" },
+        { "action": "subagent", "resource": "*", "effect": "allow" }
+      ]
+    },
+    // Auxiliares de OpenCode: solo lectura. No pueden saltarse los alcances.
+    "explore": {
+      "permissions": [{ "action": "edit", "resource": "*", "effect": "deny" }]
+    },
+    "general": {
+      "permissions": [{ "action": "edit", "resource": "*", "effect": "deny" }]
+    },
+    "summary": {
+      "permissions": [{ "action": "edit", "resource": "*", "effect": "deny" }]
+    },
+    "title": {
+      "permissions": [{ "action": "edit", "resource": "*", "effect": "deny" }]
+    },
+    "compaction": {
+      "permissions": [{ "action": "edit", "resource": "*", "effect": "deny" }]
+    }
+  },
+
+  "watcher": {
+    "ignore": [
+      "node_modules/**",
+      ".next/**",
+      "dist/**",
+      "build/**",
+      "coverage/**",
+      ".gradle/**",
+      "android-app/build/**",
+      "backend/.venv/**",
+      "__pycache__/**",
+      ".pytest_cache/**"
+    ]
+  },
+
+  "formatter": true
+}

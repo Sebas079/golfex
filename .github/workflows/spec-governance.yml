@@ -1,0 +1,33 @@
+name: Spec Governance
+
+on:
+  pull_request:
+  push:
+    branches: [main, staging]
+
+jobs:
+  memory:
+    name: Memory.md ≤ 50 líneas
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validar Memory.md
+        run: bash scripts/ci/check-memory.sh Memory.md
+
+  tasks:
+    name: Coherencia de task.md
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validar task.md
+        run: bash scripts/ci/check-tasks.sh docs/specs
+
+  index:
+    name: INDEX.md sincronizado
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Regenerar índice
+        run: bash scripts/ci/sync-index.sh docs/specs
+      - name: Fallar si está desactualizado
+        run: git diff --exit-code docs/specs/INDEX.md

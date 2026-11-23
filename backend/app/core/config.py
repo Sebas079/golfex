@@ -1,0 +1,31 @@
+"""Configuracion por entorno (12-factor).
+
+Ningun secreto tiene valor por defecto: si `GOFLEX_JWT_SECRET` falta, la
+aplicacion falla al arrancar en lugar de operar con una clave insegura.
+"""
+
+from functools import lru_cache
+
+from pydantic import Field
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_prefix="GOFLEX_",
+        env_file=".env",
+        env_file_encoding="utf-8",
+        extra="ignore",
+    )
+
+    env: str = "local"
+    api_prefix: str = "/api/v1"
+    database_url: str = "sqlite+aiosqlite:///./goflex.db"
+    jwt_secret: str = Field(min_length=16, description="Clave HS256. Obligatoria.")
+    jwt_algorithm: str = "HS256"
+    log_level: str = "INFO"
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()

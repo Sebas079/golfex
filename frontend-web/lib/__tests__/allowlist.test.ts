@@ -1,0 +1,58 @@
+import { describe, expect, it } from "vitest";
+
+import { isAllowedRequest, normalizePath } from "@/lib/api/allowlist";
+
+const PACKAGE_ID = "3f2a1b4c-5d6e-4f70-8a91-b2c3d4e5f607";
+
+describe("normalizePath", () => {
+  it("agrega la barra inicial", () => {
+    expect(normalizePath("clients")).toBe("/clients");
+  });
+
+  it("quita barras finales", () => {
+    expect(normalizePath("/clients///")).toBe("/clients");
+  });
+
+  it("conserva la raiz", () => {
+    expect(normalizePath("/")).toBe("/");
+  });
+});
+
+describe("isAllowedRequest", () => {
+  it("permite el escaneo y la carga manual", () => {
+    expect(isAllowedRequest("POST", "/receptions/scan")).toBe(true);
+    expect(isAllowedRequest("POST", "/receptions/manual")).toBe(true);
+  });
+
+  it("permite consultar clientes y paquetes", () => {
+    expect(isAllowedRequest("GET", "/clients")).toBe(true);
+    expect(isAllowedRequest("GET", "/packages")).toBe(true);
+  });
+
+  it("permite el detalle y la asociacion de un paquete", () => {
+    expect(isAllowedRequest("GET", `/packages/${PACKAGE_ID}`)).toBe(true);
+    expect(
+      isAllowedRequest("POST", `/packages/${PACKAGE_ID}/associate-client`),
+    ).toBe(true);
+  });
+
+  it("rechaza rutas fuera del contrato", () => {
+    expect(isAllowedRequest("GET", "/admin")).toBe(false);
+    expect(isAllowedRequest("GET", "/receptions/scan")).toBe(false);
+  });
+
+  it("rechaza metodos no previstos", () => {
+    expect(isAllowedRequest("DELETE", `/packages/${PACKAGE_ID}`)).toBe(false);
+    expect(isAllowedRequest("PUT", "/clients")).toBe(false);
+  });
+
+  it("rechaza identificadores que no son UUID", () => {
+    expect(isAllowedRequest("GET", "/packages/123")).toBe(false);
+  });
+
+  it("rechaza travesia de directorios y rutas codificadas", () => {
+    expect(isAllowedRequest("GET", "/packages/../../admin")).toBe(false);
+    expect(isAllowedRequest("GET", "/packages/%2e%2e/admin")).toBe(false);
+    expect(isAllowedRequest("GET", "/packages//admin")).toBe(false);
+  });
+});
