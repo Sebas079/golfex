@@ -1,11 +1,11 @@
 ---
 title: MVP — GoFlex Platform
-status: draft
-version: 1.0.0
+status: approved
+version: 1.0.1
 owner: "@architect-agent"
 approvers: ["@auditor-agent", "Product Owner"]
 created: 2026-10-31
-updated: 2026-10-31
+updated: 2026-11-28
 ---
 
 # MVP — GoFlex Platform
@@ -159,11 +159,12 @@ candidata a recorte si el timebox se ajusta.
 
 ## 13. Próximos pasos
 
-1. Aprobar este documento (Product Owner + `@auditor-agent`).
+1. ✅ Aprobado por el Product Owner y el `@auditor-agent` el 2026-10-31.
 2. El `@architect-agent` redacta SPEC-006 y SPEC-002 en EARS y las deja
    `in-review`.
 3. Derivar ERD y `openapi.yaml` de las specs aprobadas.
-4. Inicializar Git (`main`/`staging`) y el pipeline base.
+4. ⏳ Git: `main` existe con commit de recuperación; faltan `staging` y el
+   pipeline base.
 5. Implementar en el orden de la sección 7.
 
 ## Historial de cambios
@@ -171,3 +172,4 @@ candidata a recorte si el timebox se ajusta.
 | Versión | Fecha | Autor | Cambio |
 |---------|-------|-------|--------|
 | 1.0.0 | 2026-10-31 | Agente principal | Definición inicial del MVP a partir de la entrevista con el Product Owner |
+| 1.0.1 | 2026-11-28 | @architect-agent | Estado `approved` alineado con la aprobación del PO del 2026-10-31 |

@@ -52,9 +52,11 @@ El detalle completo está en `docs/engineering-standards.md`.
 
 ## Estado actual
 
-- `SPEC-001` — Recepción y escaneo: **approved**, 15 RF, `task.md` 0/17.
-- `docs/specs/INDEX.md` — dashboard de progreso.
-- Repositorio Git: **pendiente de inicializar**.
+- `SPEC-001` — Recepción y escaneo: **approved**, 15 RF, `task.md` 12/20 (60%).
+- Pendientes: mobile (T-018..T-020), QA (T-013..T-015) y DevOps (T-016/T-017).
+- `docs/specs/INDEX.md` — dashboard de progreso (regenerar con `sync-index`).
+- Repositorio Git: `main` con commit base de recuperación y remoto `origin`.
+- Contexto: repo reconstruido el 2026-11-23 desde `opencode.db` (ver `RECOVERY.md`).
 
 ## Comandos útiles
 
