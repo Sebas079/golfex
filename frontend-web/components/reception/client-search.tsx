@@ -90,14 +90,14 @@ export function ClientSearch({
         disabled={disabled}
         aria-describedby="client-search-help"
       />
-      <p id="client-search-help" className="text-xs text-slate-500">
+      <p id="client-search-help" className="text-xs text-content-secondary">
         Busca por nombre o ID (RF-009). Podes elegir un cliente existente o
         escribir los datos a mano.
       </p>
 
       <div className="space-y-2" aria-live="polite">
         {selected ? (
-          <div className="flex items-center justify-between gap-3 rounded-md border border-blue-200 bg-blue-50 px-3 py-2 text-sm">
+          <div className="flex items-center justify-between gap-3 rounded-md border border-goflex-cyan/30 bg-goflex-cyan/10 px-3 py-2 text-sm">
             <span>
               <strong>{selected.name}</strong>
               {selected.external_id ? ` · ${selected.external_id}` : ""} ·{" "}
@@ -114,7 +114,7 @@ export function ClientSearch({
         ) : null}
 
         {state.status === "loading" ? (
-          <p className="text-sm text-slate-500">Buscando…</p>
+          <p className="text-sm text-content-secondary">Buscando…</p>
         ) : null}
 
         {state.status === "error" ? (
@@ -124,13 +124,13 @@ export function ClientSearch({
         ) : null}
 
         {state.status === "success" && state.clients.length === 0 ? (
-          <p className="text-sm text-slate-500">
-            Sin resultados. Podes cargar el cliente a mano.
+          <p className="text-sm text-content-secondary">
+            Sin resultados. Podés cargar el cliente a mano.
           </p>
         ) : null}
 
         {state.status === "success" && state.clients.length > 0 ? (
-          <ul className="divide-y divide-slate-200 rounded-md border border-slate-200">
+          <ul className="divide-y divide-border-subtle rounded-md border border-border-subtle">
             {state.clients.map((client) => (
               <li
                 key={client.id}
@@ -138,7 +138,7 @@ export function ClientSearch({
               >
                 <span>
                   <span className="font-medium">{client.name}</span>
-                  <span className="text-slate-500">
+                  <span className="text-content-secondary">
                     {client.external_id ? ` · ${client.external_id}` : ""} ·{" "}
                     {clientKindLabel(client.client_kind)}
                   </span>

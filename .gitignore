@@ -44,6 +44,13 @@ postgres-data/
 redis-data/
 *.log
 
+# Bases de datos locales de desarrollo
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite3
+
 # OS / editor
 .DS_Store
 Thumbs.db

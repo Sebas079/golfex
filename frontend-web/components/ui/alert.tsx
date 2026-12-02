@@ -4,11 +4,17 @@ import { cn } from "@/lib/utils";
 
 export type AlertTone = "success" | "error" | "info" | "warning";
 
+/**
+ * Fondos al 15% sobre el color base del DESIGN_SYSTEM.md §3.3, con texto en un
+ * tono oscuro del mismo matiz para mantener el contraste AA.
+ */
 const TONES: Record<AlertTone, string> = {
-  success: "border-green-200 bg-green-50 text-green-900",
-  error: "border-red-200 bg-red-50 text-red-900",
-  info: "border-blue-200 bg-blue-50 text-blue-900",
-  warning: "border-amber-200 bg-amber-50 text-amber-900",
+  success:
+    "border-goflex-emerald/30 bg-goflex-emerald/10 text-[#065F46] dark:text-emerald-200",
+  error: "border-[#EF4444]/30 bg-[#EF4444]/10 text-[#991B1B] dark:text-red-200",
+  info: "border-goflex-cyan/30 bg-goflex-cyan/10 text-[#155E75] dark:text-cyan-200",
+  warning:
+    "border-goflex-amber/30 bg-goflex-amber/10 text-[#92400E] dark:text-amber-200",
 };
 
 export interface AlertProps extends HTMLAttributes<HTMLDivElement> {

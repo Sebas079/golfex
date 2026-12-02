@@ -1,5 +1,5 @@
 # task.md — SPEC-001 Recepción y escaneo
-> Progreso: 12/20 (60%) · Actualizado: 2026-11-08
+> Progreso: 12/20 (60%) · Actualizado: 2026-12-02
 
 Checklist de implementación de SPEC-001. Solo dos estados: `[ ]` pendiente y
 `[x]` terminada. Cada tarea referencia al menos un `RF-xxx` de `spec.md`.
@@ -19,6 +19,10 @@ Checklist de implementación de SPEC-001. Solo dos estados: `[ ]` pendiente y
 - [x] T-010 — Modal de confirmación de duplicado con opciones ingresar/rechazar · RF-005/RF-006/RF-007 · @frontend-web-agent · AC: la decisión del operador se respeta y se muestra el resultado
 - [x] T-011 — Formulario de carga manual con búsqueda de cliente y validaciones · RF-008/RF-009/RF-010 · @frontend-web-agent · AC: no se envía con campos obligatorios vacíos
 - [x] T-012 — Indicador de cliente externo y asociación manual posterior · RF-011 · @frontend-web-agent · AC: el paquete externo se distingue y permite asociación
+
+> Design system GoFlex aplicado a T-009..T-012 el 2026-12-02
+> (`docs/design/DESIGN_SYSTEM.md`): tokens, logo SVG, badges de estado y
+> contraste AA.
 
 ## Mobile Android
 - [ ] T-018 — Escanear el QR con la cámara y enviar `id`, `sender_id`, `hash_code` y `security_digit` · RF-001/RF-002/RF-012 · @mobile-dev-agent · AC: QR válido registra; QR inválido muestra el motivo sin escribir

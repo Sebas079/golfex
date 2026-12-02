@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 
 import { AssociateDialog } from "@/components/packages/associate-dialog";
+import { StatusBadge } from "@/components/packages/status-badge";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -90,19 +91,19 @@ export function PackageList() {
   return (
     <div className="space-y-4">
       <div className="max-w-md space-y-1">
-        <Label htmlFor="package-search">Buscar por codigo</Label>
+        <Label htmlFor="package-search">Buscar por código</Label>
         <Input
           id="package-search"
           value={term}
           onChange={(event) => setTerm(event.target.value)}
-          placeholder="Codigo de seguimiento"
+          placeholder="Código de seguimiento"
           autoComplete="off"
           spellCheck={false}
           aria-describedby="package-search-help"
         />
-        <p id="package-search-help" className="text-xs text-slate-500">
-          Coincidencia parcial sobre el codigo de seguimiento. Sin texto se
-          muestran los ultimos paquetes.
+        <p id="package-search-help" className="text-xs text-content-secondary">
+          Coincidencia parcial sobre el código de seguimiento. Sin texto se
+          muestran los últimos paquetes.
         </p>
       </div>
 
@@ -120,22 +121,28 @@ export function PackageList() {
         ) : null}
 
         {state.status === "loading" ? (
-          <p className="text-sm text-slate-500">Cargando paquetes…</p>
+          <p className="text-sm text-content-secondary">Cargando paquetes…</p>
         ) : null}
 
         {state.status === "success" && state.packages.length === 0 ? (
-          <p className="text-sm text-slate-500">
-            No hay paquetes que coincidan con la busqueda.
+          <p className="text-sm text-content-secondary">
+            No hay paquetes que coincidan con la búsqueda.
           </p>
         ) : null}
 
         {state.status === "success" && state.packages.length > 0 ? (
-          <div className="overflow-x-auto rounded-md border border-slate-200">
-            <table className="w-full text-left text-sm">
-              <thead className="bg-slate-50 text-xs uppercase text-slate-600">
+          <div className="overflow-x-auto rounded-md border border-border-subtle">
+            <table className="w-full min-w-[600px] text-left text-sm">
+              <caption className="sr-only">
+                Paquetes ingresados, con estado, fecha y cliente asociado.
+              </caption>
+              <thead className="bg-surface-elevated text-xs uppercase text-content-secondary">
                 <tr>
                   <th scope="col" className="px-3 py-2">
-                    Codigo
+                    Código
+                  </th>
+                  <th scope="col" className="px-3 py-2">
+                    Estado
                   </th>
                   <th scope="col" className="px-3 py-2">
                     Ingreso
@@ -144,24 +151,29 @@ export function PackageList() {
                     Cliente
                   </th>
                   <th scope="col" className="px-3 py-2">
-                    Accion
+                    Acción
                   </th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-200">
+              <tbody className="divide-y divide-border-subtle">
                 {state.packages.map((pkg) => (
                   <tr key={pkg.id}>
-                    <td className="px-3 py-2 font-mono">{pkg.tracking_code}</td>
-                    <td className="px-3 py-2">
+                    <td className="whitespace-nowrap px-3 py-2 font-mono tabular-nums">
+                      {pkg.tracking_code}
+                    </td>
+                    <td className="whitespace-nowrap px-3 py-2">
+                      <StatusBadge status={pkg.status} />
+                    </td>
+                    <td className="whitespace-nowrap px-3 py-2 tabular-nums">
                       {formatDateTime(pkg.created_at)}
                     </td>
                     <td className="px-3 py-2">
                       {pkg.is_external ? (
-                        <span className="rounded bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-900">
+                        <span className="rounded bg-[rgba(245,158,11,0.15)] px-2 py-0.5 text-xs font-medium text-[#92400E] dark:text-amber-300">
                           Externo
                         </span>
                       ) : (
-                        <span className="rounded bg-green-100 px-2 py-0.5 text-xs font-medium text-green-900">
+                        <span className="rounded bg-[rgba(16,185,129,0.15)] px-2 py-0.5 text-xs font-medium text-[#065F46] dark:text-emerald-300">
                           Asociado
                         </span>
                       )}
@@ -179,7 +191,7 @@ export function PackageList() {
                           Asociar
                         </Button>
                       ) : (
-                        <span className="text-xs text-slate-500">—</span>
+                        <span className="text-xs text-content-secondary">—</span>
                       )}
                     </td>
                   </tr>

@@ -50,26 +50,26 @@ export function DuplicateDialog({
       {previous ? (
         <dl className="grid gap-2 text-sm">
           <div className="flex justify-between gap-4">
-            <dt className="text-slate-600">Ingreso anterior</dt>
+            <dt className="text-content-secondary">Ingreso anterior</dt>
             <dd>{formatDateTime(previous.occurred_at)}</dd>
           </div>
           <div className="flex justify-between gap-4">
-            <dt className="text-slate-600">Origen</dt>
+            <dt className="text-content-secondary">Origen</dt>
             <dd>{previous.source === "qr" ? "Escaneo QR" : "Carga manual"}</dd>
           </div>
           <div className="flex justify-between gap-4">
-            <dt className="text-slate-600">Operador</dt>
+            <dt className="text-content-secondary">Operador</dt>
             <dd>{previous.registered_by.display_name}</dd>
           </div>
         </dl>
       ) : (
-        <p className="text-sm text-slate-600">
+        <p className="text-sm text-content-secondary">
           No se recibieron los datos del ingreso anterior.
         </p>
       )}
 
-      <p className="text-sm text-slate-600">
-        Si confirmas, se registra un nuevo ingreso y el anterior se conserva en
+      <p className="text-sm text-content-secondary">
+        Si confirmás, se registra un nuevo ingreso y el anterior se conserva en
         el historial.
       </p>
     </Dialog>
