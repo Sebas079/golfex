@@ -3,13 +3,12 @@
 from __future__ import annotations
 
 import uuid
-from datetime import datetime
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict
 
 from app.db.models import Client
-from app.schemas.common import Page
+from app.schemas.common import Page, UtcDatetime
 
 ClientKind = Literal["regular", "external", "generic"]
 
@@ -21,7 +20,7 @@ class ClientRead(BaseModel):
     name: str
     external_id: str | None
     client_kind: ClientKind
-    created_at: datetime
+    created_at: UtcDatetime
 
 
 class ClientPage(Page[ClientRead]):

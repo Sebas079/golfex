@@ -18,6 +18,7 @@ from app.core.errors import (
 )
 from app.db.models import Client, Package, Reception, User
 from app.repositories.sqlalchemy import UnitOfWork
+from app.schemas.common import ensure_utc
 from app.schemas.package import to_reception_read
 from app.schemas.reception import ManualReceptionRequest, ScanReceptionRequest
 from app.services.clients import resolve_manual_client, resolve_sender_client
@@ -170,7 +171,7 @@ async def _raise_duplicate(
     }
     raise DuplicateReception(
         f"El paquete {package.tracking_code} ya tiene un ingreso registrado "
-        f"el {previous.occurred_at.isoformat()}.",
+        f"el {ensure_utc(previous.occurred_at).isoformat(timespec='seconds')}.",
         extra=payload,
     )
 

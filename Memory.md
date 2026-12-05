@@ -1,6 +1,6 @@
-# Memory.md — GoFlex Platform
+﻿# Memory.md — GoFlex Platform
 > Bitácora operativa SDD · Máx. 50 líneas · Lo obsoleto se resume o se elimina
-> Actualizado: 2026-12-02 · Fase: 1 · v11
+> Actualizado: 2026-12-05 · Fase: 1 · v12
 
 ## 1. Decisiones importantes (máx. 10)
 - [2026-10-20] SDD estricto: sin spec aprobada no hay código; `Memory.md` obligatorio en cada PR (≤ 50 líneas). Ref: CONSTITUCION §1.
@@ -29,6 +29,7 @@
 - [2026-11-07] Backend SPEC-001 (T-001..T-008): 45 tests, cobertura 94%, migración 0001 reversible.
 - [2026-11-08] Frontend SPEC-001 (T-009..T-012): scaffold Next 14, BFF con token server-side, contrato Zod, escaneo, carga manual, paquetes y 96 tests.
 - [2026-12-02] Design system aplicado: logo SVG en `/Brand`, tokens en Tailwind, header con estado activo, badges de estado y copy con acentos.
+- [2026-12-05] Backend: fechas normalizadas a UTC en los schemas (`UtcDatetime`), ruff limpio y 47 tests en verde.
 
 ## 3. Errores y aprendizajes (máx. 10)
 - [2026-10-20] ❌ No existía `/docs/specs` aunque la Constitución la exigía → ✅ Crear la estructura en Fase 0.
@@ -38,12 +39,12 @@
 - [2026-11-07] ❌ Coverage perdía líneas tras cada `await` de SQLAlchemy → ✅ `concurrency = ["greenlet", "thread"]`.
 - [2026-11-09] ❌ `assembleDebug` falló por lock del file hash cache (daemon de Android Studio) → ✅ `gradlew --stop`, caches calientes y reintentar.
 - [2026-12-02] ❌ Next dev fallaba con `Missing ActionQueueContext` por mezclar casing `E:\GoflexApp` / `E:\goflexApp` → ✅ arrancar con la ruta canónica.
-- [2026-12-02] ❌ SQLite descarta `tzinfo` y las fechas se mostraban 3 h corridas → ⏳ normalizar a UTC al serializar.
+- [2026-12-02] ❌ SQLite descarta `tzinfo` y las fechas se mostraban 3 h corridas → ✅ `UtcDatetime` serializa en UTC (`Z`).
 
 ## 4. Riesgos y pendientes (máx. 8)
 - El cronograma de 10 semanas es agresivo para 4 módulos + mobile + BI.
 - T-016 pendiente: migración 0001 validada en SQLite local; falta aplicarla en staging.
-- `packages.status` solo admite `received`; DESIGN_SYSTEM define 7 estados → alinear enum y spec.
+- `packages.status` solo admite `received` (la UI lo muestra como `in_warehouse`); los 7 estados se alinearán en SPEC-002.
 - `next@14.2.15` mantiene una vulnerabilidad conocida; el registro previo de 14.2.35 no se sostuvo tras la recuperación.
 - Android: espejo en `C:\Users\sebas\testApp` (AGP 9.5.1, Gradle 9.6.0, Kotlin 2.2.10, JDK 25, compileSdk 37); falta `android-app/`.
-- Próximo: fix de zona horaria, mobile Android (T-018..T-020), QA (T-013..T-015) y DevOps (T-016/T-017).
+- Próximo: mobile Android (T-018..T-020) contra backend en LAN, QA (T-013..T-015) y DevOps (T-016/T-017).

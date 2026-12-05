@@ -9,7 +9,7 @@ from __future__ import annotations
 import uuid
 from collections.abc import AsyncIterator
 from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import jwt
 import pytest
@@ -39,7 +39,7 @@ def make_token(
     secret: str = JWT_SECRET,
     expires_in: int = 900,
 ) -> str:
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     payload = {"sub": username, "iat": now, "exp": now + timedelta(seconds=expires_in)}
     return jwt.encode(payload, secret, algorithm=JWT_ALGORITHM)
 

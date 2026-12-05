@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import re
+
 SCAN = {
     "id": "4212345678",
     "sender_id": "ML-SENDER-99887",
@@ -41,6 +43,36 @@ async def test_scan_returns_package_and_client(ctx, auth_headers, client_factory
     assert body["duplicate_confirmed"] is False
     assert body["registered_by"]["display_name"] == "Operador Deposito 01"
     assert response.headers["location"] == f"/api/v1/packages/{body['package']['id']}"
+
+
+async def test_scan_timestamps_are_utc(ctx, auth_headers) -> None:
+    """RF-006: SQLite devuelve naive; la API debe responder en UTC con offset."""
+
+    response = await ctx.client.post(
+        "/api/v1/receptions/scan", json=SCAN, headers=auth_headers
+    )
+
+    assert response.status_code == 201
+    body = response.json()
+    for field in ("occurred_at", "created_at"):
+        assert body[field].endswith("Z"), body[field]
+    assert body["package"]["created_at"].endswith("Z")
+
+
+async def test_duplicate_message_uses_utc_iso_timestamp(ctx, auth_headers) -> None:
+    await ctx.client.post("/api/v1/receptions/scan", json=SCAN, headers=auth_headers)
+
+    duplicate = await ctx.client.post(
+        "/api/v1/receptions/scan", json=SCAN, headers=auth_headers
+    )
+
+    assert duplicate.status_code == 409
+    detail = duplicate.json()["detail"]
+    match = re.search(
+        r"(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:Z|[+-]\d{2}:\d{2}))", detail
+    )
+    assert match is not None, detail
+    assert "." not in match.group(1)
 
 
 async def test_scan_with_unknown_sender_is_external(ctx, auth_headers) -> None:

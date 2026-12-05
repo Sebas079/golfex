@@ -2,11 +2,28 @@
 
 from __future__ import annotations
 
-from typing import Generic, TypeVar
+from datetime import UTC, datetime
+from typing import Annotated, Generic, TypeVar
 
-from pydantic import BaseModel
+from pydantic import AfterValidator, BaseModel
 
 T = TypeVar("T")
+
+
+def ensure_utc(value: datetime) -> datetime:
+    """Normaliza a UTC los `datetime` sin zona que devuelve SQLite.
+
+    SQLite no conserva `tzinfo`, asi que las columnas `DateTime(timezone=True)`
+    vuelven como naive. Sin esta normalizacion el navegador las interpreta como
+    hora local y la interfaz muestra el ingreso corrido.
+    """
+
+    if value.tzinfo is None:
+        return value.replace(tzinfo=UTC)
+    return value.astimezone(UTC)
+
+
+UtcDatetime = Annotated[datetime, AfterValidator(ensure_utc)]
 
 
 class FieldError(BaseModel):

@@ -1,5 +1,5 @@
 # task.md — SPEC-001 Recepción y escaneo
-> Progreso: 12/20 (60%) · Actualizado: 2026-12-02
+> Progreso: 12/20 (60%) · Actualizado: 2026-12-05
 
 Checklist de implementación de SPEC-001. Solo dos estados: `[ ]` pendiente y
 `[x]` terminada. Cada tarea referencia al menos un `RF-xxx` de `spec.md`.
@@ -13,6 +13,10 @@ Checklist de implementación de SPEC-001. Solo dos estados: `[ ]` pendiente y
 - [x] T-006 — Registrar usuario, fecha y hora en cada ingreso · RF-013 · @backend-dev-agent · AC: todo ingreso tiene auditoría completa
 - [x] T-007 — Almacenar `hash_code` y `security_digit` sin validarlos en recepción · RF-015 · @backend-dev-agent · AC: campos persistidos y disponibles para la entrega
 - [x] T-008 — Devolver confirmación con código de paquete y cliente asociado · RF-014 · @backend-dev-agent · AC: la respuesta incluye ambos datos
+
+> Fechas normalizadas a UTC en los schemas (`UtcDatetime`) el 2026-12-05:
+> SQLite devuelve `datetime` naive y el navegador lo interpretaba como hora
+> local (3 h de desfase). Afecta RF-006 y RF-013.
 
 ## Frontend Web
 - [x] T-009 — Pantalla web de respaldo: registrar ingresos pegando el contenido del QR, con feedback de éxito, error y código inválido · RF-001/RF-012/RF-014 · @frontend-web-agent · AC: cada resultado muestra mensaje y datos del paquete
