@@ -20,7 +20,7 @@ export function formatDateTime(value: string | null | undefined): string {
 const CLIENT_KIND_LABELS: Record<ClientKind, string> = {
   regular: "Cliente regular",
   external: "Cliente externo",
-  generic: "Cliente generico",
+  generic: "Cliente genérico",
 };
 
 /** Etiqueta legible del tipo de cliente (RF-011). */
