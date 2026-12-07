@@ -15,8 +15,7 @@
 - [2026-12-02] Identidad GoFlex obligatoria vía `docs/design/DESIGN_SYSTEM.md`: tokens, logo, estados y contraste AA.
 
 ## 2. Cambios realizados (máx. 15)
-- [2026-10-20] Renombrados `CONSTITUCION.md`, `PLAN.md` y `AGENTS_SQUAD.md` (sin sufijo de exportación).
-- [2026-10-20] Creados `Memory.md` y `docs/memory-archive.md`.
+- [2026-10-20] Renombrados documentos canónicos y creados `Memory.md` y `docs/memory-archive.md`.
 - [2026-10-20] Enmendada `CONSTITUCION.md`: Memory, DoD, RF/T-IDs, EARS, idioma y task.md.
 - [2026-10-20] Actualizado `PLAN.md`: orden de artefactos y alcance de Fase 0.
 - [2026-10-20] Creados `docs/specs/INDEX.md`, plantillas y scripts CI (`check-memory`, `check-tasks`, `sync-index`).
@@ -30,6 +29,7 @@
 - [2026-11-08] Frontend SPEC-001 (T-009..T-012): scaffold Next 14, BFF con token server-side, contrato Zod, escaneo, carga manual, paquetes y 96 tests.
 - [2026-12-02] Design system aplicado: logo SVG en `/Brand`, tokens en Tailwind, header con estado activo, badges de estado y copy con acentos.
 - [2026-12-05] Backend: fechas normalizadas a UTC en los schemas (`UtcDatetime`), ruff limpio y 47 tests en verde.
+- [2026-12-07] App Android MVP (`android-app/`): CameraX + ML Kit, Retrofit, token cifrado y parser testeado; APK debug generado.
 
 ## 3. Errores y aprendizajes (máx. 10)
 - [2026-10-20] ❌ No existía `/docs/specs` aunque la Constitución la exigía → ✅ Crear la estructura en Fase 0.
@@ -46,5 +46,5 @@
 - T-016 pendiente: migración 0001 validada en SQLite local; falta aplicarla en staging.
 - `packages.status` solo admite `received` (la UI lo muestra como `in_warehouse`); los 7 estados se alinearán en SPEC-002.
 - `next@14.2.15` mantiene una vulnerabilidad conocida; el registro previo de 14.2.35 no se sostuvo tras la recuperación.
-- Android: espejo en `C:\Users\sebas\testApp` (AGP 9.5.1, Gradle 9.6.0, Kotlin 2.2.10, JDK 25, compileSdk 37); falta `android-app/`.
-- Próximo: mobile Android (T-018..T-020) contra backend en LAN, QA (T-013..T-015) y DevOps (T-016/T-017).
+- Android: MVP creado en `android-app/`; falta instalarlo y validar el escaneo real en el teléfono.
+- Próximo: instalar el APK y validar el escaneo en el teléfono (T-018..T-020), luego QA (T-013..T-015) y DevOps (T-016/T-017).

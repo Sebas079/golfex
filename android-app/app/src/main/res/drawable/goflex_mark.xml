@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp"
+    android:height="48dp"
+    android:viewportWidth="512"
+    android:viewportHeight="512">
+
+    <!-- Caras del cubo (isotipo GoFlex, ya con el desplazamiento -18 del SVG) -->
+    <path
+        android:pathData="M256,64 L368,128 L256,192 L144,128 Z"
+        android:fillColor="#10B981"
+        android:fillAlpha="0.95" />
+    <path
+        android:pathData="M144,128 L256,192 L256,320 L144,256 Z"
+        android:fillColor="#10B981"
+        android:fillAlpha="0.82" />
+    <path
+        android:pathData="M368,128 L256,192 L256,320 L368,256 Z"
+        android:fillColor="#059669"
+        android:fillAlpha="0.9" />
+
+    <!-- Aristas internas -->
+    <path
+        android:pathData="M144,128 L256,192 L368,128"
+        android:strokeColor="#121836"
+        android:strokeWidth="8"
+        android:strokeLineJoin="round" />
+    <path
+        android:pathData="M256,192 L256,320"
+        android:strokeColor="#121836"
+        android:strokeWidth="8"
+        android:strokeLineCap="round" />
+
+    <!-- Contorno hexagonal -->
+    <path
+        android:pathData="M256,64 L144,128 L144,256 L256,320"
+        android:strokeColor="#22D3EE"
+        android:strokeWidth="11"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:pathData="M256,64 L368,128 L368,256 L256,320"
+        android:strokeColor="#8B5CF6"
+        android:strokeWidth="11"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+
+    <!-- Ruta principal y punta de flecha -->
+    <path
+        android:pathData="M108,192 L144,192 L200,224 L256,256 L312,224 L356,198 L392,198"
+        android:strokeColor="#22D3EE"
+        android:strokeWidth="11"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:pathData="M424,198 L382,172 L382,224 Z"
+        android:fillColor="#22D3EE" />
+</vector>

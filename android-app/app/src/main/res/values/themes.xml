@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Compose dibuja toda la UI; el tema XML solo evita el flash blanco. -->
+    <style name="Theme.GoFlex" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/goflex_navy_dark</item>
+        <item name="android:statusBarColor">@color/goflex_navy_dark</item>
+        <item name="android:navigationBarColor">@color/goflex_navy_dark</item>
+        <item name="android:windowLightStatusBar">false</item>
+    </style>
+</resources>

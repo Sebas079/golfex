@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="512"
+    android:viewportHeight="512">
+
+    <!-- El isotipo se escala al 68% para caer dentro de la zona segura del
+         icono adaptativo (66 de 108 dp). -->
+    <group
+        android:scaleX="0.68"
+        android:scaleY="0.68"
+        android:translateX="82"
+        android:translateY="82">
+
+        <path
+            android:pathData="M256,64 L368,128 L256,192 L144,128 Z"
+            android:fillColor="#10B981" />
+        <path
+            android:pathData="M144,128 L256,192 L256,320 L144,256 Z"
+            android:fillColor="#10B981"
+            android:fillAlpha="0.82" />
+        <path
+            android:pathData="M368,128 L256,192 L256,320 L368,256 Z"
+            android:fillColor="#059669" />
+
+        <path
+            android:pathData="M256,64 L144,128 L144,256 L256,320"
+            android:strokeColor="#22D3EE"
+            android:strokeWidth="14"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round" />
+        <path
+            android:pathData="M256,64 L368,128 L368,256 L256,320"
+            android:strokeColor="#8B5CF6"
+            android:strokeWidth="14"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round" />
+    </group>
+</vector>

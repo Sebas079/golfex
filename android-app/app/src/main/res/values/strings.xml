@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">GoFlex Depósito</string>
+
+    <!-- Arranque / configuración -->
+    <string name="setup_title">Conectar con el depósito</string>
+    <string name="setup_subtitle">Ingresá la URL del servidor y el token de acceso del operador.</string>
+    <string name="setup_base_url">URL de la API</string>
+    <string name="setup_token">Token de acceso</string>
+    <string name="setup_token_hint">Se guarda cifrado en este dispositivo</string>
+    <string name="setup_action">Guardar y escanear</string>
+
+    <!-- Escaneo -->
+    <string name="scan_title">Recepción</string>
+    <string name="scan_instruction">Apuntá la cámara al QR de Mercado Libre</string>
+    <string name="scan_manual">Ingresar código manualmente</string>
+    <string name="scan_manual_title">Código del paquete</string>
+    <string name="scan_manual_hint">Pegá el contenido del QR o el código de seguimiento.</string>
+    <string name="scan_manual_action">Registrar paquete</string>
+    <string name="scan_cancel">Cancelar</string>
+    <string name="scan_sending">Registrando ingreso…</string>
+    <string name="scan_permission_title">Permiso de cámara</string>
+    <string name="scan_permission_body">GoFlex necesita la cámara para leer el QR de los paquetes.</string>
+    <string name="scan_permission_action">Permitir cámara</string>
+    <string name="scan_permission_settings">Abrir ajustes</string>
+    <string name="scan_sign_out">Cambiar token</string>
+
+    <!-- Resultado -->
+    <string name="result_title">Ingreso registrado</string>
+    <string name="result_reentry">Reingreso confirmado</string>
+    <string name="result_external">Paquete externo, sin cliente asociado</string>
+    <string name="result_client">Cliente</string>
+    <string name="result_source">Origen</string>
+    <string name="result_time">Fecha y hora</string>
+    <string name="result_operator">Registrado por</string>
+    <string name="result_again">Escanear otro paquete</string>
+
+    <!-- Duplicado -->
+    <string name="duplicate_title">Este paquete ya fue ingresado</string>
+    <string name="duplicate_body">El paquete ya tiene un ingreso registrado. Si lo reingresás, se guarda un nuevo movimiento en el historial.</string>
+    <string name="duplicate_previous">Ingreso anterior</string>
+    <string name="duplicate_action">Registrar igual</string>
+    <string name="duplicate_cancel">No registrar</string>
+
+    <!-- Errores generales -->
+    <string name="error_title">No se pudo registrar</string>
+    <string name="error_retry">Reintentar</string>
+    <string name="error_back">Volver a escanear</string>
+</resources>
