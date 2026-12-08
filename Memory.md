@@ -1,6 +1,6 @@
 ﻿# Memory.md — GoFlex Platform
 > Bitácora operativa SDD · Máx. 50 líneas · Lo obsoleto se resume o se elimina
-> Actualizado: 2026-12-05 · Fase: 1 · v12
+> Actualizado: 2026-12-08 · Fase: 1 · v13
 
 ## 1. Decisiones importantes (máx. 10)
 - [2026-10-20] SDD estricto: sin spec aprobada no hay código; `Memory.md` obligatorio en cada PR (≤ 50 líneas). Ref: CONSTITUCION §1.
@@ -18,9 +18,7 @@
 - [2026-10-20] Renombrados documentos canónicos y creados `Memory.md` y `docs/memory-archive.md`.
 - [2026-10-20] Enmendada `CONSTITUCION.md`: Memory, DoD, RF/T-IDs, EARS, idioma y task.md.
 - [2026-10-20] Actualizado `PLAN.md`: orden de artefactos y alcance de Fase 0.
-- [2026-10-20] Creados `docs/specs/INDEX.md`, plantillas y scripts CI (`check-memory`, `check-tasks`, `sync-index`).
-- [2026-10-20] Alineados plantilla y skill `spec-generator` con las rutas y convenciones del proyecto.
-- [2026-10-20] Probados los scripts: caso válido, cabecera incorrecta y RF inexistente.
+- [2026-10-20] Creados `docs/specs/INDEX.md`, plantillas y scripts CI (`check-memory`, `check-tasks`, `sync-index`) con sus pruebas; plantilla y skill `spec-generator` alineadas a rutas y convenciones.
 - [2026-10-21] Aprobada `SPEC-001` Recepción y escaneo (15 RF) y creado su `task.md` (17 tareas).
 - [2026-10-21] Creados `AGENTS.md`, `docs/engineering-standards.md`, `opencode.jsonc` y 7 agentes; alineados `PLAN.md` y `AGENTS_SQUAD.md`.
 - [2026-10-31] Creado `docs/MVP.md`: alcance, SPEC-002..007, métricas, piloto y timebox de 8 semanas.
@@ -30,6 +28,7 @@
 - [2026-12-02] Design system aplicado: logo SVG en `/Brand`, tokens en Tailwind, header con estado activo, badges de estado y copy con acentos.
 - [2026-12-05] Backend: fechas normalizadas a UTC en los schemas (`UtcDatetime`), ruff limpio y 47 tests en verde.
 - [2026-12-07] App Android MVP (`android-app/`): CameraX + ML Kit, Retrofit, token cifrado y parser testeado; APK debug generado.
+- [2026-12-08] Contrato de escaneo validado por LAN (201, 409 con `previous_reception`, 200 confirmado) y 3 QR de prueba fuera del repo; commit `e60a078`.
 
 ## 3. Errores y aprendizajes (máx. 10)
 - [2026-10-20] ❌ No existía `/docs/specs` aunque la Constitución la exigía → ✅ Crear la estructura en Fase 0.
@@ -46,5 +45,5 @@
 - T-016 pendiente: migración 0001 validada en SQLite local; falta aplicarla en staging.
 - `packages.status` solo admite `received` (la UI lo muestra como `in_warehouse`); los 7 estados se alinearán en SPEC-002.
 - `next@14.2.15` mantiene una vulnerabilidad conocida; el registro previo de 14.2.35 no se sostuvo tras la recuperación.
-- Android: MVP creado en `android-app/`; falta instalarlo y validar el escaneo real en el teléfono.
-- Próximo: instalar el APK y validar el escaneo en el teléfono (T-018..T-020), luego QA (T-013..T-015) y DevOps (T-016/T-017).
+- Android: APK debug listo en `android-app/app/build/outputs/apk/debug/`; sin teléfono ni AVD (`adb devices` vacío), falta validar cámara.
+- Próximo: conectar el teléfono e instalar el APK para cerrar T-018..T-020, luego QA (T-013..T-015) y DevOps (T-016/T-017).
