@@ -24,8 +24,12 @@ Completar `.env.local`:
 
 ```dotenv
 GOFLEX_API_URL=http://127.0.0.1:8000/api/v1
-GOFLEX_DEV_TOKEN=<token generado abajo>
+GOFLEX_DEV_TOKEN=1234
 ```
+
+Para pruebas locales el backend acepta el token simple `1234` (ver
+`GOFLEX_DEV_ACCESS_TOKEN`); el panel solo lo reenvia. Si preferis un JWT real,
+generalo abajo. En staging y produccion el token simple se ignora.
 
 ## Preparar el backend para probar
 
@@ -35,6 +39,7 @@ Desde la raiz del repositorio:
 cd backend
 $env:GOFLEX_JWT_SECRET = "dev-secret-cambiar-123456"
 $env:GOFLEX_DATABASE_URL = "sqlite+aiosqlite:///./goflex.db"
+$env:GOFLEX_DEV_ACCESS_TOKEN = "1234"
 alembic -c ../migrations/alembic.ini upgrade head
 ```
 
@@ -78,7 +83,7 @@ asyncio.run(main())
 '@ | .\.venv\Scripts\python.exe -
 ```
 
-Generar el JWT de desarrollo:
+Generar el JWT de desarrollo (opcional, si no usas `1234`):
 
 ```powershell
 @'

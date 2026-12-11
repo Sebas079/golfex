@@ -16,10 +16,12 @@ ML Kit y registra el ingreso contra `POST /api/v1/receptions/scan`.
 Al abrir la app por primera vez pide:
 
 - **URL de la API**: por defecto `http://192.168.0.96:8000/` (se puede cambiar).
-- **Token de acceso**: el mismo JWT de desarrollo del panel web.
+- **Token de acceso**: en local, el token simple `1234`.
 
-El token se guarda cifrado con `EncryptedSharedPreferences` (Android Keystore) y
-nunca se incluye en el repositorio. El login real llega con SPEC-006.
+El backend acepta ese token solo si arranca con `GOFLEX_DEV_ACCESS_TOKEN=1234`
+y `GOFLEX_ENV=local` (o `dev`); en staging y produccion se ignora y se exige
+JWT. El token se guarda cifrado con `EncryptedSharedPreferences` (Android
+Keystore) y nunca se incluye en el repositorio. El login real llega con SPEC-006.
 
 Para el backend local, levantalo escuchando en la LAN:
 
@@ -27,6 +29,7 @@ Para el backend local, levantalo escuchando en la LAN:
 cd /d E:\GoflexApp
 set GOFLEX_JWT_SECRET=dev-secret-cambiar-123456
 set GOFLEX_DATABASE_URL=sqlite+aiosqlite:///./backend/goflex.db
+set GOFLEX_DEV_ACCESS_TOKEN=1234
 backend\.venv\Scripts\uvicorn.exe app.main:create_app --factory --host 0.0.0.0 --port 8000
 ```
 

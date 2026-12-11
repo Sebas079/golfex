@@ -1,11 +1,10 @@
 ﻿# Memory.md — GoFlex Platform
 > Bitácora operativa SDD · Máx. 50 líneas · Lo obsoleto se resume o se elimina
-> Actualizado: 2026-12-08 · Fase: 1 · v13
+> Actualizado: 2026-12-11 · Fase: 1 · v14
 
 ## 1. Decisiones importantes (máx. 10)
 - [2026-10-20] SDD estricto: sin spec aprobada no hay código; `Memory.md` obligatorio en cada PR (≤ 50 líneas). Ref: CONSTITUCION §1.
-- [2026-10-20] Specs en `docs/specs/SPEC-NNN-nombre/` (`spec.md` + `task.md` + `assets/`) con requisitos EARS `RF-xxx`; la spec describe QUÉ y POR QUÉ, lo técnico va en `docs/architecture/`.
-- [2026-10-20] Tareas `T-xxx` con checkboxes y progreso validado por CI; dashboard en `INDEX.md`; ciclo: draft → in-review → approved → in-progress → implemented → superseded.
+- [2026-10-20] Specs en `docs/specs/SPEC-NNN-nombre/` (`spec.md` + `task.md` + `assets/`) con EARS `RF-xxx`; tareas `T-xxx` con checkboxes y progreso validado por CI, dashboard en `INDEX.md`; ciclo: draft → in-review → approved → in-progress → implemented → superseded.
 - [2026-10-20] Docs y specs en español; código, identificadores, commits y OpenAPI en inglés.
 - [2026-10-21] SPEC-001 aprobada: recepción online, duplicados con confirmación, externos reutilizables, hash/security_digit solo almacenados.
 - [2026-10-21] Squad configurada en `.opencode/agents/` (7 roles) con permisos por ruta; `opencode.jsonc` aplica la política global de seguridad.
@@ -13,6 +12,7 @@
 - [2026-11-07] Backend local sobre SQLite; PostgreSQL 16 se valida en CI. Auth JWT provisional hasta SPEC-006.
 - [2026-11-08] El escaneo de QR se hará desde la app Android; la web queda como respaldo (pegar/cargar). Tareas T-018..T-020.
 - [2026-12-02] Identidad GoFlex obligatoria vía `docs/design/DESIGN_SYSTEM.md`: tokens, logo, estados y contraste AA.
+- [2026-12-11] Pruebas locales con token simple `1234` (`GOFLEX_DEV_ACCESS_TOKEN`, solo `local/dev`); el login con usuario y contraseña llega en SPEC-006.
 
 ## 2. Cambios realizados (máx. 15)
 - [2026-10-20] Renombrados documentos canónicos y creados `Memory.md` y `docs/memory-archive.md`.
@@ -29,6 +29,7 @@
 - [2026-12-05] Backend: fechas normalizadas a UTC en los schemas (`UtcDatetime`), ruff limpio y 47 tests en verde.
 - [2026-12-07] App Android MVP (`android-app/`): CameraX + ML Kit, Retrofit, token cifrado y parser testeado; APK debug generado.
 - [2026-12-08] Contrato de escaneo validado por LAN (201, 409 con `previous_reception`, 200 confirmado) y 3 QR de prueba fuera del repo; commit `e60a078`.
+- [2026-12-11] Backend acepta token de desarrollo (comparación en tiempo constante, se ignora fuera de local/dev): 59 tests y 94% cobertura; web y app usan `1234`.
 
 ## 3. Errores y aprendizajes (máx. 10)
 - [2026-10-20] ❌ No existía `/docs/specs` aunque la Constitución la exigía → ✅ Crear la estructura en Fase 0.
@@ -45,5 +46,5 @@
 - T-016 pendiente: migración 0001 validada en SQLite local; falta aplicarla en staging.
 - `packages.status` solo admite `received` (la UI lo muestra como `in_warehouse`); los 7 estados se alinearán en SPEC-002.
 - `next@14.2.15` mantiene una vulnerabilidad conocida; el registro previo de 14.2.35 no se sostuvo tras la recuperación.
-- Android: APK debug listo en `android-app/app/build/outputs/apk/debug/`; sin teléfono ni AVD (`adb devices` vacío), falta validar cámara.
-- Próximo: conectar el teléfono e instalar el APK para cerrar T-018..T-020, luego QA (T-013..T-015) y DevOps (T-016/T-017).
+- Android: APK instalado en T612B (Android 14); falta completar el escaneo real y validar permisos de cámara.
+- Próximo: cerrar T-018..T-020 con el escaneo en el teléfono, luego QA (T-013..T-015) y DevOps (T-016/T-017).

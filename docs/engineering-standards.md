@@ -69,6 +69,9 @@
 - Cookies `httpOnly`, `Secure` y `SameSite=Lax/Strict` para sesiones web.
 - Hash de contraseñas con Argon2id; nunca MD5/SHA1.
 - RBAC con denegación por defecto y aislamiento por tenant/cliente.
+- Excepción documentada: en `GOFLEX_ENV=local|dev` el backend puede aceptar un
+  token simple (`GOFLEX_DEV_ACCESS_TOKEN`) para pruebas de campo; se ignora en
+  staging y producción y debe quedar vacío fuera de local.
 - Autorización a nivel de objeto: verificar que el recurso pertenece al usuario
   o cliente autenticado.
 - CSRF activo en flujos con cookies; CORS con allowlist explícita.

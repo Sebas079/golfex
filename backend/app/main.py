@@ -21,6 +21,7 @@ from fastapi.responses import JSONResponse
 from app.api.v1.router import router as api_router
 from app.core.config import Settings, get_settings
 from app.core.errors import ProblemError
+from app.core.security import DEV_LOGIN_ENVS
 from app.db.session import build_engine, build_session_factory
 from app.schemas.common import FieldError, Problem
 
@@ -76,6 +77,10 @@ def _problem_body(request: Request, exc: ProblemError) -> dict[str, Any]:
 def create_app(settings: Settings | None = None) -> FastAPI:
     app_settings = settings or get_settings()
     configure_logging(app_settings.log_level)
+    if app_settings.dev_access_token and app_settings.env.strip().lower() in DEV_LOGIN_ENVS:
+        logger.warning(
+            "dev_login_enabled: token simple activo (solo desarrollo, nunca produccion)"
+        )
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
