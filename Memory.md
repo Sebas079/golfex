@@ -15,9 +15,7 @@
 - [2026-12-11] Pruebas locales con token simple `1234` (`GOFLEX_DEV_ACCESS_TOKEN`, solo `local/dev`); el login con usuario y contraseña llega en SPEC-006.
 
 ## 2. Cambios realizados (máx. 15)
-- [2026-10-20] Renombrados documentos canónicos y creados `Memory.md` y `docs/memory-archive.md`.
-- [2026-10-20] Enmendada `CONSTITUCION.md`: Memory, DoD, RF/T-IDs, EARS, idioma y task.md.
-- [2026-10-20] Actualizado `PLAN.md`: orden de artefactos y alcance de Fase 0.
+- [2026-10-20] Renombrados documentos canónicos, enmendadas `CONSTITUCION.md` (Memory, DoD, EARS, idioma) y `PLAN.md`, y creados `Memory.md` y `docs/memory-archive.md`.
 - [2026-10-20] Creados `docs/specs/INDEX.md`, plantillas y scripts CI (`check-memory`, `check-tasks`, `sync-index`) con sus pruebas; plantilla y skill `spec-generator` alineadas a rutas y convenciones.
 - [2026-10-21] Aprobada `SPEC-001` Recepción y escaneo (15 RF) y creado su `task.md` (17 tareas).
 - [2026-10-21] Creados `AGENTS.md`, `docs/engineering-standards.md`, `opencode.jsonc` y 7 agentes; alineados `PLAN.md` y `AGENTS_SQUAD.md`.
@@ -30,6 +28,7 @@
 - [2026-12-07] App Android MVP (`android-app/`): CameraX + ML Kit, Retrofit, token cifrado y parser testeado; APK debug generado.
 - [2026-12-08] Contrato de escaneo validado por LAN (201, 409 con `previous_reception`, 200 confirmado) y 3 QR de prueba fuera del repo; commit `e60a078`.
 - [2026-12-11] Backend acepta token de desarrollo (comparación en tiempo constante, se ignora fuera de local/dev): 59 tests y 94% cobertura; web y app usan `1234`.
+- [2026-12-11] Escaneo real desde el T612B (Android 14) por USB: paquete externo `8899001122` registrado con `source=qr`; T-018 cerrada.
 
 ## 3. Errores y aprendizajes (máx. 10)
 - [2026-10-20] ❌ No existía `/docs/specs` aunque la Constitución la exigía → ✅ Crear la estructura en Fase 0.
@@ -40,11 +39,12 @@
 - [2026-11-09] ❌ `assembleDebug` falló por lock del file hash cache (daemon de Android Studio) → ✅ `gradlew --stop`, caches calientes y reintentar.
 - [2026-12-02] ❌ Next dev fallaba con `Missing ActionQueueContext` por mezclar casing `E:\GoflexApp` / `E:\goflexApp` → ✅ arrancar con la ruta canónica.
 - [2026-12-02] ❌ SQLite descarta `tzinfo` y las fechas se mostraban 3 h corridas → ✅ `UtcDatetime` serializa en UTC (`Z`).
+- [2026-12-11] ❌ El teléfono estaba con datos móviles y no alcanzaba la LAN (timeout) → ✅ `adb reverse tcp:8000 tcp:8000` y URL `http://127.0.0.1:8000/` por USB.
 
 ## 4. Riesgos y pendientes (máx. 8)
 - El cronograma de 10 semanas es agresivo para 4 módulos + mobile + BI.
 - T-016 pendiente: migración 0001 validada en SQLite local; falta aplicarla en staging.
 - `packages.status` solo admite `received` (la UI lo muestra como `in_warehouse`); los 7 estados se alinearán en SPEC-002.
 - `next@14.2.15` mantiene una vulnerabilidad conocida; el registro previo de 14.2.35 no se sostuvo tras la recuperación.
-- Android: APK instalado en T612B (Android 14); falta completar el escaneo real y validar permisos de cámara.
-- Próximo: cerrar T-018..T-020 con el escaneo en el teléfono, luego QA (T-013..T-015) y DevOps (T-016/T-017).
+- Android: T-018 validada en el T612B por USB; faltan T-019 (duplicado) y T-020 (confirmación de externo) con escaneo real.
+- Próximo: repetir el escaneo para el duplicado y luego QA (T-013..T-015) y DevOps (T-016/T-017).
