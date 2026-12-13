@@ -1,5 +1,5 @@
 # task.md — SPEC-001 Recepción y escaneo
-> Progreso: 14/20 (70%) · Actualizado: 2026-12-13
+> Progreso: 15/20 (75%) · Actualizado: 2026-12-13
 
 Checklist de implementación de SPEC-001. Solo dos estados: `[ ]` pendiente y
 `[x]` terminada. Cada tarea referencia al menos un `RF-xxx` de `spec.md`.
@@ -31,7 +31,7 @@ Checklist de implementación de SPEC-001. Solo dos estados: `[ ]` pendiente y
 ## Mobile Android
 - [x] T-018 — Escanear el QR con la cámara y enviar `id`, `sender_id`, `hash_code` y `security_digit` · RF-001/RF-002/RF-012 · @mobile-dev-agent · AC: QR válido registra; QR inválido muestra el motivo sin escribir · 2026-12-11 · APK debug
 - [x] T-019 — Confirmar o rechazar el reingreso de un duplicado desde la app · RF-005/RF-006/RF-007 · @mobile-dev-agent · AC: la decisión se respeta y se muestra el resultado · 2026-12-13 · escaneo real: 409 → confirmar → 200
-- [ ] T-020 — Mostrar la confirmación con código y cliente, incluido el paquete externo · RF-004/RF-014 · @mobile-dev-agent · AC: el paquete externo se distingue y permite asociación posterior
+- [x] T-020 — Mostrar la confirmación con código y cliente, incluido el paquete externo · RF-004/RF-014 · @mobile-dev-agent · AC: el paquete externo se distingue y permite asociación posterior · 2026-12-13 · externo visible en el T612B
 
 > App Android implementada y compilada el 2026-12-07 (`android-app/`): CameraX +
 > ML Kit, cliente Retrofit con token cifrado, pantallas de escaneo, duplicado,
@@ -44,8 +44,9 @@ Checklist de implementación de SPEC-001. Solo dos estados: `[ ]` pendiente y
 > `8899001133` → 409 con ingreso previo → confirmar → 200 y reingreso
 > registrado.
 > T-020: el resultado distingue el paquete externo ("Paquete externo, sin
-> cliente asociado"); la asociación posterior se resuelve hoy desde la web
-> (T-012), no desde la app.
+> cliente asociado") en el T612B. Decisión del PO (2026-12-13): la asociación
+> posterior de RF-004 se realiza desde la web (T-012, `associate-client`); la
+> app solo lo distingue.
 
 ## QA / Auditoría
 - [ ] T-013 — Tests unitarios de parsing, duplicados y cliente externo · RF-001/RF-002/RF-003/RF-005/RF-011 · @qa-security-agent · AC: cobertura ≥ 80% en los módulos afectados

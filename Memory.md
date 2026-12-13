@@ -47,4 +47,4 @@
 - T-016 pendiente: migración 0001 validada en SQLite local; falta aplicarla en staging.
 - `packages.status` solo admite `received` (la UI lo muestra como `in_warehouse`); los 7 estados se alinearán en SPEC-002.
 - `next@14.2.15` mantiene una vulnerabilidad conocida; el registro previo de 14.2.35 no se sostuvo tras la recuperación.
-- Android: T-018/T-019 validadas en el T612B (409 → confirmar → 200); T-020 muestra el externo, pero la asociación posterior solo existe en la web (decisión del PO). Próximo: QA (T-013..T-015) y DevOps (T-016/T-017).
+- Android cerrado (T-018..T-020) en el T612B; la asociación posterior del externo queda en la web por decisión del PO. Próximo: QA (T-013..T-015) y DevOps (T-016/T-017).
