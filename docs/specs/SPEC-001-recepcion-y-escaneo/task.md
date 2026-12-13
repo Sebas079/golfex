@@ -1,5 +1,5 @@
 # task.md — SPEC-001 Recepción y escaneo
-> Progreso: 13/20 (65%) · Actualizado: 2026-12-11
+> Progreso: 14/20 (70%) · Actualizado: 2026-12-13
 
 Checklist de implementación de SPEC-001. Solo dos estados: `[ ]` pendiente y
 `[x]` terminada. Cada tarea referencia al menos un `RF-xxx` de `spec.md`.
@@ -30,7 +30,7 @@ Checklist de implementación de SPEC-001. Solo dos estados: `[ ]` pendiente y
 
 ## Mobile Android
 - [x] T-018 — Escanear el QR con la cámara y enviar `id`, `sender_id`, `hash_code` y `security_digit` · RF-001/RF-002/RF-012 · @mobile-dev-agent · AC: QR válido registra; QR inválido muestra el motivo sin escribir · 2026-12-11 · APK debug
-- [ ] T-019 — Confirmar o rechazar el reingreso de un duplicado desde la app · RF-005/RF-006/RF-007 · @mobile-dev-agent · AC: la decisión se respeta y se muestra el resultado
+- [x] T-019 — Confirmar o rechazar el reingreso de un duplicado desde la app · RF-005/RF-006/RF-007 · @mobile-dev-agent · AC: la decisión se respeta y se muestra el resultado · 2026-12-13 · escaneo real: 409 → confirmar → 200
 - [ ] T-020 — Mostrar la confirmación con código y cliente, incluido el paquete externo · RF-004/RF-014 · @mobile-dev-agent · AC: el paquete externo se distingue y permite asociación posterior
 
 > App Android implementada y compilada el 2026-12-07 (`android-app/`): CameraX +
@@ -38,8 +38,14 @@ Checklist de implementación de SPEC-001. Solo dos estados: `[ ]` pendiente y
 > resultado y error, y tests del parser de QR.
 > 2026-12-11: T-018 validada en el T612B (Android 14) vía USB reverse; el QR
 > `8899001122` se registró con `source=qr` y quedó como paquete externo.
-> Falta repetir el escaneo para validar el duplicado (T-019) y revisar la
-> confirmación de externo (T-020).
+> 2026-12-13: corregido el guard de envío (`canSubmit`) que descartaba en
+> silencio la confirmación de duplicado y el reintento; cubierto por
+> `ScanSubmitGuardTest`. T-019 validada por Wi-Fi en el T612B: escaneo de
+> `8899001133` → 409 con ingreso previo → confirmar → 200 y reingreso
+> registrado.
+> T-020: el resultado distingue el paquete externo ("Paquete externo, sin
+> cliente asociado"); la asociación posterior se resuelve hoy desde la web
+> (T-012), no desde la app.
 
 ## QA / Auditoría
 - [ ] T-013 — Tests unitarios de parsing, duplicados y cliente externo · RF-001/RF-002/RF-003/RF-005/RF-011 · @qa-security-agent · AC: cobertura ≥ 80% en los módulos afectados

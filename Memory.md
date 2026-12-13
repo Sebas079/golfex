@@ -1,6 +1,6 @@
 ﻿# Memory.md — GoFlex Platform
 > Bitácora operativa SDD · Máx. 50 líneas · Lo obsoleto se resume o se elimina
-> Actualizado: 2026-12-11 · Fase: 1 · v14
+> Actualizado: 2026-12-13 · Fase: 1 · v15
 
 ## 1. Decisiones importantes (máx. 10)
 - [2026-10-20] SDD estricto: sin spec aprobada no hay código; `Memory.md` obligatorio en cada PR (≤ 50 líneas). Ref: CONSTITUCION §1.
@@ -39,12 +39,12 @@
 - [2026-11-09] ❌ `assembleDebug` falló por lock del file hash cache (daemon de Android Studio) → ✅ `gradlew --stop`, caches calientes y reintentar.
 - [2026-12-02] ❌ Next dev fallaba con `Missing ActionQueueContext` por mezclar casing `E:\GoflexApp` / `E:\goflexApp` → ✅ arrancar con la ruta canónica.
 - [2026-12-02] ❌ SQLite descarta `tzinfo` y las fechas se mostraban 3 h corridas → ✅ `UtcDatetime` serializa en UTC (`Z`).
-- [2026-12-11] ❌ El teléfono estaba con datos móviles y no alcanzaba la LAN (timeout) → ✅ `adb reverse tcp:8000 tcp:8000` y URL `http://127.0.0.1:8000/` por USB.
+- [2026-12-11] ❌ El teléfono estaba con datos móviles y no alcanzaba la LAN (timeout) → ✅ `adb reverse tcp:8000 tcp:8000` por USB; por Wi-Fi el backend debe escuchar en `0.0.0.0` (`--host 127.0.0.1` no es alcanzable).
+- [2026-12-13] ❌ `submit()` solo aceptaba estado `Ready`, así que confirmar un duplicado o reintentar un error no hacía nada → ✅ Guard `canSubmit` con test de regresión.
 
 ## 4. Riesgos y pendientes (máx. 8)
 - El cronograma de 10 semanas es agresivo para 4 módulos + mobile + BI.
 - T-016 pendiente: migración 0001 validada en SQLite local; falta aplicarla en staging.
 - `packages.status` solo admite `received` (la UI lo muestra como `in_warehouse`); los 7 estados se alinearán en SPEC-002.
 - `next@14.2.15` mantiene una vulnerabilidad conocida; el registro previo de 14.2.35 no se sostuvo tras la recuperación.
-- Android: T-018 validada en el T612B por USB; faltan T-019 (duplicado) y T-020 (confirmación de externo) con escaneo real.
-- Próximo: repetir el escaneo para el duplicado y luego QA (T-013..T-015) y DevOps (T-016/T-017).
+- Android: T-018/T-019 validadas en el T612B (409 → confirmar → 200); T-020 muestra el externo, pero la asociación posterior solo existe en la web (decisión del PO). Próximo: QA (T-013..T-015) y DevOps (T-016/T-017).
