@@ -102,7 +102,7 @@ class ScanViewModel(
     }
 
     private fun submit(payload: ScanRequest, confirmDuplicate: Boolean) {
-        if (_state.value !is ScanUiState.Ready) return
+        if (!canSubmit(_state.value)) return
         _state.value = ScanUiState.Ready(busy = true)
         viewModelScope.launch {
             when (val outcome = repository.scan(payload, confirmDuplicate)) {
@@ -131,6 +131,16 @@ class ScanViewModel(
             }
         }
     }
+}
+
+/**
+ * Estados desde los que se puede disparar un envio: el escaner libre o una
+ * decision pendiente (duplicado/error). Result y NeedsSetup no reenvian nada.
+ */
+internal fun canSubmit(state: ScanUiState): Boolean = when (state) {
+    is ScanUiState.Ready -> !state.busy
+    is ScanUiState.Duplicate, is ScanUiState.Error -> true
+    is ScanUiState.NeedsSetup, is ScanUiState.Result -> false
 }
 
 class ScanViewModelFactory : ViewModelProvider.Factory {
