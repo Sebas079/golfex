@@ -1,5 +1,5 @@
 # task.md — SPEC-001 Recepción y escaneo
-> Progreso: 15/20 (75%) · Actualizado: 2026-12-13
+> Progreso: 16/20 (80%) · Actualizado: 2026-12-18
 
 Checklist de implementación de SPEC-001. Solo dos estados: `[ ]` pendiente y
 `[x]` terminada. Cada tarea referencia al menos un `RF-xxx` de `spec.md`.
@@ -55,4 +55,11 @@ Checklist de implementación de SPEC-001. Solo dos estados: `[ ]` pendiente y
 
 ## DevOps
 - [ ] T-016 — Migración de BD para ingresos, duplicados y auditoría · RF-005/RF-013/RF-015 · @devops-agent · AC: migración reversible y aplicada en staging
-- [ ] T-017 — Validar paridad OpenAPI/spec en CI · RF-001/RF-014 · @devops-agent · AC: el pipeline falla si un endpoint no está en la spec
+- [x] T-017 — Validar paridad OpenAPI/spec en CI · RF-001/RF-014 · @devops-agent · AC: el pipeline falla si un endpoint no está en la spec · 2026-12-18 · `check-openapi-parity.py` + job `openapi-parity` (6 ↔ 6)
+
+> T-017 (2026-12-18): `scripts/ci/check-openapi-parity.py` compara las
+> operaciones FastAPI contra `docs/architecture/openapi.yaml` (falla por
+> endpoint sin documentar o documentado sin implementar) y corre en el job
+> `openapi-parity` de `spec-governance.yml`. El contrato tiene 5 descripciones
+> que empiezan con backtick sin comillas (YAML no estricto); el script las
+> tolera con aviso hasta que `@architect-agent` las entrecomille.
