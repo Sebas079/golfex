@@ -60,6 +60,6 @@ Checklist de implementación de SPEC-001. Solo dos estados: `[ ]` pendiente y
 > T-017 (2026-12-18): `scripts/ci/check-openapi-parity.py` compara las
 > operaciones FastAPI contra `docs/architecture/openapi.yaml` (falla por
 > endpoint sin documentar o documentado sin implementar) y corre en el job
-> `openapi-parity` de `spec-governance.yml`. El contrato tiene 5 descripciones
-> que empiezan con backtick sin comillas (YAML no estricto); el script las
-> tolera con aviso hasta que `@architect-agent` las entrecomille.
+> `openapi-parity` de `spec-governance.yml`. El contrato tenía 5 descripciones
+> que empezaban con backtick sin comillas (YAML no estricto);
+> `@architect-agent` las entrecomilló el 2026-12-19 y el script ya no avisa.
