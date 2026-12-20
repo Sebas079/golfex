@@ -1,5 +1,5 @@
 # task.md — SPEC-001 Recepción y escaneo
-> Progreso: 16/20 (80%) · Actualizado: 2026-12-18
+> Progreso: 19/20 (95%) · Actualizado: 2026-12-20
 
 Checklist de implementación de SPEC-001. Solo dos estados: `[ ]` pendiente y
 `[x]` terminada. Cada tarea referencia al menos un `RF-xxx` de `spec.md`.
@@ -49,9 +49,17 @@ Checklist de implementación de SPEC-001. Solo dos estados: `[ ]` pendiente y
 > app solo lo distingue.
 
 ## QA / Auditoría
-- [ ] T-013 — Tests unitarios de parsing, duplicados y cliente externo · RF-001/RF-002/RF-003/RF-005/RF-011 · @qa-security-agent · AC: cobertura ≥ 80% en los módulos afectados
-- [ ] T-014 — Tests de integración del flujo de escaneo y carga manual · RF-001/RF-008/RF-009/RF-010/RF-014 · @qa-security-agent · AC: flujo completo en verde
-- [ ] T-015 — Tests de concurrencia y QR inválido · RF-005/RF-012 · @qa-security-agent · AC: dos escaneos simultáneos no duplican sin confirmación
+- [x] T-013 — Tests unitarios de parsing, duplicados y cliente externo · RF-001/RF-002/RF-003/RF-005/RF-011 · @qa-security-agent · AC: cobertura ≥ 80% en los módulos afectados · 2026-12-20 · QA `clients.py` 93%, `receptions.py` 90%, `qr.py` 100%
+- [x] T-014 — Tests de integración del flujo de escaneo y carga manual · RF-001/RF-008/RF-009/RF-010/RF-014 · @qa-security-agent · AC: flujo completo en verde · 2026-12-20 · `tests/` 71 tests + backend 59
+- [x] T-015 — Tests de concurrencia y QR inválido · RF-005/RF-012 · @qa-security-agent · AC: dos escaneos simultáneos no duplican sin confirmación · 2026-12-20 · `tests/test_t015_concurrency.py` (barrera determ.) + `test_rf012_invalid_qr.py` (26)
+
+> QA (2026-12-20): suite negra en `tests/` (75 tests en verde) + backend
+> (59 tests, 94.16% global). Matriz RF-001..RF-015, cobertura por módulo,
+> hallazgos y evidencia en `qa/spec-001-traceability.md`. Cubiertas las ramas
+> de carrera de `app/services/clients.py` (93% con la suite QA; faltan solo
+> dos `raise` defensivos). Hallazgos bajos: QA-001 (`field` numérico en JSON
+> malformado), QA-002 (docs/OpenAPI expuestos en todo entorno), QA-003
+> (concurrencia OK en SQLite; validar en PostgreSQL).
 
 ## DevOps
 - [ ] T-016 — Migración de BD para ingresos, duplicados y auditoría · RF-005/RF-013/RF-015 · @devops-agent · AC: migración reversible y aplicada en staging
