@@ -52,11 +52,12 @@ El detalle completo está en `docs/engineering-standards.md`.
 
 ## Estado actual
 
-- `SPEC-001` — Recepción y escaneo: **approved**, 15 RF, `task.md` 12/20 (60%).
-- Pendientes: mobile (T-018..T-020), QA (T-013..T-015) y DevOps (T-016/T-017).
+- `SPEC-001` — Recepción y escaneo: **approved**, 15 RF, `task.md` 21/22 (95%); pendiente T-016 (staging).
+- `SPEC-006` — Acceso, roles y RBAC: **approved**, 68 RF, `task.md` 0/34 (v1.0.0).
+- `SPEC-002` — Clasificación y ubicación: **approved**, 48 RF, `task.md` 0/27 (v1.0.0).
+- Equipo: backend 69 tests / 94% cobertura; suite QA `tests/` 75 tests; paridad OpenAPI en CI.
 - `docs/specs/INDEX.md` — dashboard de progreso (regenerar con `sync-index`).
-- Repositorio Git: `main` con commit base de recuperación y remoto `origin`.
-- Contexto: repo reconstruido el 2026-11-23 desde `opencode.db` (ver `RECOVERY.md`).
+- Repositorio Git: `main` con commit base de recuperación, `feature/frontend` (implementación SPEC-001) y `feature/specs` (specs SPEC-002/006).
 
 ## Comandos útiles
 

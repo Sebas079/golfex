@@ -92,8 +92,8 @@ flowchart LR
 | Spec | Alcance | Depende de | Estado |
 |------|---------|------------|--------|
 | SPEC-001 | Recepción y escaneo | — | approved |
-| SPEC-006 | Acceso, roles y RBAC | — | draft |
-| SPEC-002 | Clasificación y ubicación | SPEC-001, SPEC-006 | draft |
+| SPEC-006 | Acceso, roles y RBAC | — | approved |
+| SPEC-002 | Clasificación y ubicación | SPEC-001, SPEC-006 | approved |
 | SPEC-003 | Despacho y handshake de custodia | SPEC-001, SPEC-002 | draft |
 | SPEC-004 | App móvil del repartidor y PoD | SPEC-003, SPEC-006 | draft |
 | SPEC-005 | Torre de control y KPIs básicos | SPEC-003, SPEC-004 | draft |
