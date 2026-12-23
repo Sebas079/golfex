@@ -64,17 +64,17 @@ const MAX_LENGTH: Partial<Record<keyof FormValues, number>> = {
 };
 
 const FIELD_LABELS: Record<keyof FormValues, string> = {
-  tracking_code: "Codigo de seguimiento",
+  tracking_code: "Código de seguimiento",
   client_name: "Nombre del cliente",
   client_external_id: "ID de cliente",
   recipient_name: "Destinatario",
-  address: "Direccion",
-  phone: "Telefono",
+  address: "Dirección",
+  phone: "Teléfono",
   weight_grams: "Peso",
   length_cm: "Largo",
   width_cm: "Ancho",
   height_cm: "Alto",
-  description: "Descripcion",
+  description: "Descripción",
 };
 
 /** RF-010: obligatorios segun el contrato (el ID es opcional, RF-011). */
@@ -112,7 +112,7 @@ function validateNumber(
 
   const parsed = Number(text);
   if (!Number.isFinite(parsed)) {
-    return `${label} debe ser un numero.`;
+    return `${label} debe ser un número.`;
   }
   if (rule.integer === true && !Number.isInteger(parsed)) {
     return `${label} debe ser un entero.`;
@@ -217,11 +217,11 @@ function TextField({
         aria-describedby={error ? errorId : hint ? hintId : undefined}
       />
       {error ? (
-        <p id={errorId} className="text-xs text-red-700">
+        <p id={errorId} className="text-xs text-[#B91C1C] dark:text-red-300">
           {error}
         </p>
       ) : hint ? (
-        <p id={hintId} className="text-xs text-slate-500">
+        <p id={hintId} className="text-xs text-content-secondary">
           {hint}
         </p>
       ) : null}
@@ -335,7 +335,7 @@ export function ManualForm() {
       noValidate
     >
       <section className="space-y-3">
-        <h2 className="text-lg font-medium text-slate-900">Cliente</h2>
+        <h2 className="text-lg font-medium text-content-primary">Cliente</h2>
         <ClientSearch
           selected={selectedClient}
           onSelect={handleSelect}
@@ -356,27 +356,27 @@ export function ManualForm() {
             value={values.client_external_id}
             onChange={(value) => updateField("client_external_id", value)}
             error={errors.client_external_id}
-            hint="Sin ID se usa el cliente generico EXTERNO (RF-011)."
+            hint="Sin ID se usa el cliente genérico EXTERNO (RF-011)."
             disabled={busy}
           />
         </div>
       </section>
 
       <section className="space-y-3">
-        <h2 className="text-lg font-medium text-slate-900">Paquete</h2>
+        <h2 className="text-lg font-medium text-content-primary">Paquete</h2>
         <div className="grid gap-4 sm:grid-cols-2">
           <TextField
             id="tracking_code"
-            label="Codigo de seguimiento *"
+            label="Código de seguimiento *"
             value={values.tracking_code}
             onChange={(value) => updateField("tracking_code", value)}
             error={errors.tracking_code}
-            hint="Codigo impreso en la etiqueta o leido del QR."
+            hint="Código impreso en la etiqueta o leído del QR."
             disabled={busy}
           />
           <TextField
             id="description"
-            label="Descripcion (opcional)"
+            label="Descripción (opcional)"
             value={values.description}
             onChange={(value) => updateField("description", value)}
             error={errors.description}
@@ -386,7 +386,7 @@ export function ManualForm() {
       </section>
 
       <section className="space-y-3">
-        <h2 className="text-lg font-medium text-slate-900">Destinatario</h2>
+        <h2 className="text-lg font-medium text-content-primary">Destinatario</h2>
         <div className="grid gap-4 sm:grid-cols-2">
           <TextField
             id="recipient_name"
@@ -398,7 +398,7 @@ export function ManualForm() {
           />
           <TextField
             id="phone"
-            label="Telefono *"
+            label="Teléfono *"
             value={values.phone}
             onChange={(value) => updateField("phone", value)}
             error={errors.phone}
@@ -408,7 +408,7 @@ export function ManualForm() {
           <div className="sm:col-span-2">
             <TextField
               id="address"
-              label="Direccion *"
+              label="Dirección *"
               value={values.address}
               onChange={(value) => updateField("address", value)}
               error={errors.address}
@@ -419,7 +419,7 @@ export function ManualForm() {
       </section>
 
       <section className="space-y-3">
-        <h2 className="text-lg font-medium text-slate-900">
+        <h2 className="text-lg font-medium text-content-primary">
           Medidas (opcionales)
         </h2>
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">

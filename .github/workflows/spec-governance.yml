@@ -31,3 +31,18 @@ jobs:
         run: bash scripts/ci/sync-index.sh docs/specs
       - name: Fallar si está desactualizado
         run: git diff --exit-code docs/specs/INDEX.md
+
+  openapi-parity:
+    name: Paridad OpenAPI/spec (T-017)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Instalar backend y PyYAML
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install ./backend "pyyaml==6.0.4"
+      - name: Validar paridad OpenAPI/spec
+        run: python scripts/ci/check-openapi-parity.py

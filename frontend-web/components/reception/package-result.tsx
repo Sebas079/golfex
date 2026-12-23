@@ -1,5 +1,6 @@
 import type { ReceptionResponse } from "@/lib/api/schemas";
 import { clientKindLabel, formatDateTime } from "@/lib/format";
+import { StatusBadge } from "@/components/packages/status-badge";
 import { Alert } from "@/components/ui/alert";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 
@@ -10,10 +11,15 @@ export interface PackageResultProps {
 /**
  * Confirmacion visible del ingreso (RF-014): codigo del paquete, cliente
  * asociado, fecha/hora y operador. Marca los paquetes externos (RF-004).
+ *
+ * El estado del paquete se lee de `pkg.is_external`, no de
+ * `reception.is_external`: este ultimo describe el momento del ingreso y
+ * quedaba desactualizado cuando el paquete se asociaba despues.
  */
 export function PackageResult({ reception }: PackageResultProps) {
   const { package: pkg, client } = reception;
   const confirmed = reception.duplicate_confirmed;
+  const isExternal = pkg.is_external;
 
   return (
     <section className="space-y-3">
@@ -22,18 +28,21 @@ export function PackageResult({ reception }: PackageResultProps) {
         title={confirmed ? "Reingreso registrado" : "Ingreso registrado"}
       >
         {confirmed
-          ? "Se conservo el ingreso anterior en el historial (RF-006)."
-          : "El paquete quedo registrado en el deposito."}
+          ? "Se conservó el ingreso anterior en el historial (RF-006)."
+          : "El paquete quedó registrado en el depósito."}
       </Alert>
 
       <Card>
         <CardHeader>
-          <CardTitle>
-            Codigo:{" "}
-            <span className="font-mono">{pkg.tracking_code}</span>
-          </CardTitle>
-          <p className="text-sm text-slate-600">
-            {pkg.is_external
+          <div className="flex flex-wrap items-center gap-2">
+            <CardTitle>
+              Código:{" "}
+              <span className="font-mono tabular-nums">{pkg.tracking_code}</span>
+            </CardTitle>
+            <StatusBadge status={pkg.status} />
+          </div>
+          <p className="text-sm text-content-secondary">
+            {isExternal
               ? "Paquete externo, sin cliente asociado."
               : "Paquete asociado a un cliente."}
           </p>
@@ -41,7 +50,7 @@ export function PackageResult({ reception }: PackageResultProps) {
         <CardContent>
           <dl className="grid gap-3 text-sm sm:grid-cols-2">
             <div>
-              <dt className="font-medium text-slate-600">Cliente</dt>
+              <dt className="font-medium text-content-secondary">Cliente</dt>
               <dd>
                 {client
                   ? `${client.name} · ${clientKindLabel(client.client_kind)}`
@@ -49,22 +58,30 @@ export function PackageResult({ reception }: PackageResultProps) {
               </dd>
             </div>
             <div>
-              <dt className="font-medium text-slate-600">Fecha y hora</dt>
-              <dd>{formatDateTime(reception.occurred_at)}</dd>
+              <dt className="font-medium text-content-secondary">
+                Fecha y hora
+              </dt>
+              <dd className="tabular-nums">
+                {formatDateTime(reception.occurred_at)}
+              </dd>
             </div>
             <div>
-              <dt className="font-medium text-slate-600">Registrado por</dt>
+              <dt className="font-medium text-content-secondary">
+                Registrado por
+              </dt>
               <dd>{reception.registered_by.display_name}</dd>
             </div>
             <div>
-              <dt className="font-medium text-slate-600">Origen</dt>
-              <dd>{reception.source === "qr" ? "Escaneo QR" : "Carga manual"}</dd>
+              <dt className="font-medium text-content-secondary">Origen</dt>
+              <dd>
+                {reception.source === "qr" ? "Escaneo QR" : "Carga manual"}
+              </dd>
             </div>
           </dl>
 
-          {reception.is_external ? (
-            <p className="mt-4 text-sm text-amber-800">
-              Podes asociarlo a un cliente despues desde la seccion Paquetes
+          {isExternal ? (
+            <p className="mt-4 text-sm text-[#92400E] dark:text-amber-300">
+              Podés asociarlo a un cliente después desde la sección Paquetes
               (RF-004).
             </p>
           ) : null}

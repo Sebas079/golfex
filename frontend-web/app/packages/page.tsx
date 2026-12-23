@@ -10,9 +10,9 @@ export default function PackagesPage() {
   return (
     <div className="space-y-6">
       <header className="space-y-1">
-        <h1 className="text-2xl font-semibold">Paquetes</h1>
-        <p className="text-sm text-slate-600">
-          Busca un paquete por codigo y asocia los que ingresaron como externos
+        <h1 className="text-2xl font-semibold text-content-primary">Paquetes</h1>
+        <p className="text-sm text-content-secondary">
+          Buscá un paquete por código y asociá los que ingresaron como externos
           (RF-004).
         </p>
       </header>

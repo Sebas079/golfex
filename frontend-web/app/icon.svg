@@ -1,0 +1,77 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="GoFlex">
+  <defs>
+    <!-- Gradientes para la paleta oficial GoFlex -->
+    <linearGradient id="cyanGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#22D3EE" />
+      <stop offset="100%" stop-color="#06B6D4" />
+    </linearGradient>
+    <linearGradient id="violetGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#8B5CF6" />
+      <stop offset="100%" stop-color="#7C3AED" />
+    </linearGradient>
+    <linearGradient id="emeraldGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#34D399" />
+      <stop offset="100%" stop-color="#10B981" />
+    </linearGradient>
+    <linearGradient id="bgGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#172047" />
+      <stop offset="100%" stop-color="#121836" />
+    </linearGradient>
+  </defs>
+
+  <!-- Fondo -->
+  <rect width="512" height="512" rx="96" fill="url(#bgGrad)" />
+
+  <!-- Grupo del Isotipo (Cubo + Nodos de Ruteo + Flecha) -->
+  <g transform="translate(0, -18)">
+    <!-- Caras internas del cubo en Verde Esmeralda -->
+    <!-- Cara Superior -->
+    <polygon points="256,82 368,146 256,210 144,146" fill="url(#emeraldGrad)" opacity="0.95" />
+    <!-- Cara Izquierda -->
+    <polygon points="144,146 256,210 256,338 144,274" fill="#10B981" opacity="0.82" />
+    <!-- Cara Derecha -->
+    <polygon points="368,146 256,210 256,338 368,274" fill="#059669" opacity="0.9" />
+
+    <!-- Aristas internas del cubo -->
+    <polyline points="144,146 256,210 368,146" fill="none" stroke="#121836" stroke-width="8" stroke-linejoin="round" />
+    <line x1="256" y1="210" x2="256" y2="338" stroke="#121836" stroke-width="8" stroke-linecap="round" />
+
+    <!-- Contorno Hexagonal Exterior (Izquierda Cian, Derecha Violeta) -->
+    <polyline points="256,82 144,146 144,274 256,338" fill="none" stroke="url(#cyanGrad)" stroke-width="11" stroke-linecap="round" stroke-linejoin="round" />
+    <polyline points="256,82 368,146 368,274 256,338" fill="none" stroke="url(#violetGrad)" stroke-width="11" stroke-linecap="round" stroke-linejoin="round" />
+
+    <!-- Rutas y Nodos Superpuestos -->
+    <!-- Rama Violeta Superior Derecha y Inferior Derecha -->
+    <polyline points="256,146 332,96" fill="none" stroke="url(#violetGrad)" stroke-width="10" stroke-linecap="round" />
+    <polyline points="256,146 312,178 312,324" fill="none" stroke="url(#violetGrad)" stroke-width="10" stroke-linecap="round" stroke-linejoin="round" />
+
+    <!-- Rama Cian Central y Inferior Izquierda -->
+    <polyline points="256,146 200,178 200,324" fill="none" stroke="url(#cyanGrad)" stroke-width="10" stroke-linecap="round" stroke-linejoin="round" />
+
+    <!-- Ruta Principal con Flecha Dinámica (Izquierda -> Centro -> Derecha) -->
+    <polyline points="108,210 144,210 200,242 256,274 312,242 356,216 392,216" fill="none" stroke="url(#cyanGrad)" stroke-width="11" stroke-linecap="round" stroke-linejoin="round" />
+    <!-- Punta de Flecha -->
+    <polygon points="424,216 382,190 382,242" fill="url(#cyanGrad)" />
+
+    <!-- Nodos de Conexión (Círculos con centro oscuro) -->
+    <!-- Nodo Superior Central -->
+    <circle cx="256" cy="146" r="13" fill="#121836" stroke="#22D3EE" stroke-width="7" />
+    <!-- Nodo Extremo Superior Derecho -->
+    <circle cx="336" cy="94" r="11" fill="#121836" stroke="#8B5CF6" stroke-width="6.5" />
+    <!-- Nodo Izquierdo Entrada -->
+    <circle cx="104" cy="210" r="11" fill="#121836" stroke="#22D3EE" stroke-width="6.5" />
+    <!-- Nodo Interior Izquierdo -->
+    <circle cx="200" cy="242" r="12" fill="#121836" stroke="#22D3EE" stroke-width="6.5" />
+    <!-- Nodo Interior Derecho -->
+    <circle cx="312" cy="242" r="12" fill="#121836" stroke="#8B5CF6" stroke-width="6.5" />
+    <!-- Nodo Inferior Izquierdo -->
+    <circle cx="200" cy="328" r="11" fill="#121836" stroke="#22D3EE" stroke-width="6.5" />
+    <!-- Nodo Inferior Derecho -->
+    <circle cx="312" cy="328" r="11" fill="#121836" stroke="#8B5CF6" stroke-width="6.5" />
+  </g>
+
+  <!-- Tipografía "GoFlex" -->
+  <text x="256" y="438" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-weight="800" font-size="82" letter-spacing="-1.5">
+    <tspan fill="url(#cyanGrad)">Go</tspan><tspan fill="url(#violetGrad)">Flex</tspan>
+  </text>
+</svg>

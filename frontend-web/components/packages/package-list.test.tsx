@@ -125,7 +125,7 @@ describe("PackageList", () => {
     });
     render(<PackageList />);
 
-    await user.type(screen.getByLabelText("Buscar por codigo"), "4212");
+    await user.type(screen.getByLabelText("Buscar por código"), "4212");
 
     await waitFor(
       () =>

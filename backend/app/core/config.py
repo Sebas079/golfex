@@ -24,6 +24,14 @@ class Settings(BaseSettings):
     jwt_secret: str = Field(min_length=16, description="Clave HS256. Obligatoria.")
     jwt_algorithm: str = "HS256"
     log_level: str = "INFO"
+    dev_access_token: str | None = Field(
+        default=None,
+        description=(
+            "Solo local/dev: token simple que autentica sin JWT (p. ej. 1234). "
+            "Se ignora si GOFLEX_ENV no es local ni dev."
+        ),
+    )
+    dev_operator_username: str = "operador"
 
 
 @lru_cache

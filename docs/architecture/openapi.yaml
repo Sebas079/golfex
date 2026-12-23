@@ -893,7 +893,7 @@ components:
           type: string
         external_id:
           type: [string, 'null']
-          description: `sender_id` de Mercado Libre o ID ingresado en la carga manual.
+          description: "`sender_id` de Mercado Libre o ID ingresado en la carga manual."
         client_kind:
           $ref: '#/components/schemas/ClientKind'
         created_at:
@@ -913,13 +913,13 @@ components:
           description: Código del paquete que se muestra al operador (RF-001, RF-014).
         ml_id:
           type: [string, 'null']
-          description: `id` del QR de Mercado Libre; `null` en paquetes manuales.
+          description: "`id` del QR de Mercado Libre; `null` en paquetes manuales."
         status:
           $ref: '#/components/schemas/PackageStatus'
         client_id:
           type: [string, 'null']
           format: uuid
-          description: `null` cuando el paquete es externo y aún no se asoció (RF-004).
+          description: "`null` cuando el paquete es externo y aún no se asoció (RF-004)."
         is_external:
           type: boolean
           description: Derivado de `client_id IS NULL`. Indica que el paquete espera asociación manual (RF-004).
@@ -979,7 +979,7 @@ components:
           description: Momento de persistencia del registro.
         duplicate_confirmed:
           type: boolean
-          description: `true` si el operador confirmó el reingreso de un duplicado (RF-006).
+          description: "`true` si el operador confirmó el reingreso de un duplicado (RF-006)."
         previous_reception_id:
           type: [string, 'null']
           format: uuid
@@ -1006,7 +1006,7 @@ components:
           description: Cliente asociado; `null` si el paquete quedó externo (RF-004).
         is_external:
           type: boolean
-          description: `true` si el paquete no tiene cliente asociado.
+          description: "`true` si el paquete no tiene cliente asociado."
         source:
           $ref: '#/components/schemas/ReceptionSource'
         occurred_at:

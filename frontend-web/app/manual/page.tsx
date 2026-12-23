@@ -10,9 +10,11 @@ export default function ManualPage() {
   return (
     <div className="space-y-6">
       <header className="space-y-1">
-        <h1 className="text-2xl font-semibold">Carga manual</h1>
-        <p className="text-sm text-slate-600">
-          Registra un paquete sin QR o con QR ilegible (RF-008). Los campos con
+        <h1 className="text-2xl font-semibold text-content-primary">
+          Carga manual
+        </h1>
+        <p className="text-sm text-content-secondary">
+          Registrá un paquete sin QR o con QR ilegible (RF-008). Los campos con
           * son obligatorios.
         </p>
       </header>

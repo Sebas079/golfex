@@ -2,9 +2,26 @@
 @tailwind components;
 @tailwind utilities;
 
+/*
+ * Tokens de superficie y texto (DESIGN_SYSTEM.md §3.2).
+ * Modo claro = deposito/dia; modo oscuro = torre de control/noche.
+ */
 :root {
-  --background: 210 40% 98%;
-  --foreground: 222 47% 11%;
+  --bg-canvas: #f8fafc;
+  --bg-surface: #ffffff;
+  --bg-surface-elevated: #f1f5f9;
+  --border-subtle: #e2e8f0;
+  --text-primary: #0f172a;
+  --text-secondary: #475569;
+}
+
+.dark {
+  --bg-canvas: #0b0f24;
+  --bg-surface: #121836;
+  --bg-surface-elevated: #1c254b;
+  --border-subtle: #2a3566;
+  --text-primary: #f8fafc;
+  --text-secondary: #94a3b8;
 }
 
 html,
@@ -13,6 +30,6 @@ body {
 }
 
 body {
-  background-color: hsl(var(--background));
-  color: hsl(var(--foreground));
+  background-color: var(--bg-canvas);
+  color: var(--text-primary);
 }

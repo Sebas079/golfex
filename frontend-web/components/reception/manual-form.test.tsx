@@ -47,7 +47,7 @@ const MANUAL_RECEPTION: ReceptionResponse = {
 
 async function fillRequired(user: User): Promise<void> {
   await user.type(
-    screen.getByLabelText(/codigo de seguimiento/i),
+    screen.getByLabelText(/código de seguimiento/i),
     "GF-2026-000123",
   );
   await user.type(
@@ -56,10 +56,10 @@ async function fillRequired(user: User): Promise<void> {
   );
   await user.type(screen.getByLabelText(/destinatario/i), "Maria Lopez");
   await user.type(
-    screen.getByLabelText(/direccion/i),
+    screen.getByLabelText(/dirección/i),
     "Av. Rivadavia 1234",
   );
-  await user.type(screen.getByLabelText(/^telefono/i), "1144556677");
+  await user.type(screen.getByLabelText(/^teléfono/i), "1144556677");
 }
 
 function submitButton(): HTMLElement {
@@ -79,14 +79,14 @@ describe("ManualForm", () => {
     await user.click(submitButton());
 
     expect(
-      await screen.findByText("Codigo de seguimiento es obligatorio."),
+      await screen.findByText("Código de seguimiento es obligatorio."),
     ).toBeInTheDocument();
     expect(
       screen.getByText("Nombre del cliente es obligatorio."),
     ).toBeInTheDocument();
     expect(screen.getByText("Destinatario es obligatorio.")).toBeInTheDocument();
-    expect(screen.getByText("Direccion es obligatorio.")).toBeInTheDocument();
-    expect(screen.getByText("Telefono es obligatorio.")).toBeInTheDocument();
+    expect(screen.getByText("Dirección es obligatorio.")).toBeInTheDocument();
+    expect(screen.getByText("Teléfono es obligatorio.")).toBeInTheDocument();
     expect(createMock).not.toHaveBeenCalled();
   });
 
@@ -95,14 +95,14 @@ describe("ManualForm", () => {
     render(<ManualForm />);
 
     await fillRequired(user);
-    const tracking = screen.getByLabelText(/codigo de seguimiento/i);
+    const tracking = screen.getByLabelText(/código de seguimiento/i);
     await user.clear(tracking);
     await user.type(tracking, "A".repeat(65));
     await user.click(submitButton());
 
     expect(
       await screen.findByText(
-        "Codigo de seguimiento no puede superar 64 caracteres.",
+        "Código de seguimiento no puede superar 64 caracteres.",
       ),
     ).toBeInTheDocument();
     expect(createMock).not.toHaveBeenCalled();

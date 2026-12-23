@@ -15,8 +15,7 @@ import pytest
 from sqlalchemy.exc import IntegrityError
 
 from app.db.models import Reception
-from app.repositories.sqlalchemy import UnitOfWork
-from app.repositories.sqlalchemy import PackageRepository, ReceptionRepository
+from app.repositories.sqlalchemy import PackageRepository, ReceptionRepository, UnitOfWork
 
 SCAN = {"id": "4212345678", "sender_id": "ML-SENDER-99887"}
 

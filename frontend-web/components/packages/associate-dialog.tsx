@@ -207,7 +207,7 @@ export function AssociateDialog({
               id="associate-client-external-id-help"
               className="text-xs text-slate-500"
             >
-              Sin ID se usa el cliente generico EXTERNO (RF-011).
+              Sin ID se usa el cliente genérico EXTERNO (RF-011).
             </p>
           </div>
         </div>

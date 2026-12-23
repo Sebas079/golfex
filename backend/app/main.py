@@ -11,7 +11,7 @@ import json
 import logging
 import uuid
 from contextlib import asynccontextmanager
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 
 from fastapi import FastAPI, Request
@@ -21,6 +21,7 @@ from fastapi.responses import JSONResponse
 from app.api.v1.router import router as api_router
 from app.core.config import Settings, get_settings
 from app.core.errors import ProblemError
+from app.core.security import DEV_LOGIN_ENVS, DOCS_ENVS
 from app.db.session import build_engine, build_session_factory
 from app.schemas.common import FieldError, Problem
 
@@ -33,7 +34,7 @@ class JsonFormatter(logging.Formatter):
     def format(self, record: logging.LogRecord) -> str:
         payload: dict[str, Any] = {
             "timestamp": datetime.fromtimestamp(
-                record.created, tz=timezone.utc
+                record.created, tz=UTC
             ).isoformat(),
             "level": record.levelname,
             "logger": record.name,
@@ -76,6 +77,10 @@ def _problem_body(request: Request, exc: ProblemError) -> dict[str, Any]:
 def create_app(settings: Settings | None = None) -> FastAPI:
     app_settings = settings or get_settings()
     configure_logging(app_settings.log_level)
+    if app_settings.dev_access_token and app_settings.env.strip().lower() in DEV_LOGIN_ENVS:
+        logger.warning(
+            "dev_login_enabled: token simple activo (solo desarrollo, nunca produccion)"
+        )
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
@@ -87,13 +92,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         finally:
             await engine.dispose()
 
+    docs_enabled = app_settings.env.strip().lower() in DOCS_ENVS
     app = FastAPI(
         title="GoFlex Platform API",
         version="1.0.0",
         summary="Recepcion y escaneo de paquetes (SPEC-001)",
         lifespan=lifespan,
-        openapi_url=f"{app_settings.api_prefix}/openapi.json",
-        docs_url=f"{app_settings.api_prefix}/docs",
+        openapi_url=(f"{app_settings.api_prefix}/openapi.json" if docs_enabled else None),
+        docs_url=f"{app_settings.api_prefix}/docs" if docs_enabled else None,
         redoc_url=None,
     )
     app.state.settings = app_settings
@@ -125,11 +131,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     ) -> JSONResponse:
         errors = []
         for error in exc.errors():
-            parts = [
-                str(part)
-                for part in error.get("loc", ())
-                if part not in ("body", "query", "path", "header")
-            ]
+            parts: list[str] = []
+            for part in error.get("loc", ()):
+                if isinstance(part, str):
+                    if part not in ("body", "query", "path", "header"):
+                        parts.append(part)
+                elif parts:
+                    # Indice de un campo anidado (p. ej. items.0.name). Si no
+                    # hay nombre previo es la posicion del error de parseo JSON
+                    # (loc=("body", <pos>)): se descarta y el campo queda "body".
+                    parts.append(str(part))
             errors.append(
                 FieldError(
                     field=".".join(parts) or "body",

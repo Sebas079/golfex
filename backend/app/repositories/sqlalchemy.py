@@ -7,7 +7,7 @@ hacer `commit`. Las lecturas son explicitas: sin relaciones ORM perezosas.
 from __future__ import annotations
 
 import uuid
-from typing import Sequence
+from collections.abc import Sequence
 
 from sqlalchemy import Select, and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession

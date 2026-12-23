@@ -7,14 +7,13 @@ una dependencia circular entre los modulos de esquemas.
 from __future__ import annotations
 
 import uuid
-from datetime import datetime
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict
 
 from app.db.models import Client, Package, Reception, User
 from app.schemas.client import ClientRead, to_client_read
-from app.schemas.common import Page
+from app.schemas.common import Page, UtcDatetime
 
 PackageStatus = Literal["received"]
 ReceptionSource = Literal["qr", "manual"]
@@ -32,8 +31,8 @@ class ReceptionRead(BaseModel):
 
     id: uuid.UUID
     source: ReceptionSource
-    occurred_at: datetime
-    created_at: datetime
+    occurred_at: UtcDatetime
+    created_at: UtcDatetime
     duplicate_confirmed: bool
     previous_reception_id: uuid.UUID | None
     registered_by: UserSummary
@@ -48,7 +47,7 @@ class PackageSummary(BaseModel):
     status: PackageStatus
     client_id: uuid.UUID | None
     is_external: bool
-    created_at: datetime
+    created_at: UtcDatetime
 
 
 class PackageDetail(PackageSummary):

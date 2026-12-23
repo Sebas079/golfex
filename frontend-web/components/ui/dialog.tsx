@@ -47,7 +47,7 @@ export function Dialog({
     <dialog
       ref={ref}
       aria-labelledby="goflex-dialog-title"
-      className="w-full max-w-lg rounded-lg border border-slate-200 bg-white p-0 shadow-xl backdrop:bg-slate-900/40"
+      className="w-full max-w-lg rounded-lg border border-border-subtle bg-surface p-0 text-content-primary shadow-xl backdrop:bg-goflex-navy/70"
       onCancel={(event) => {
         event.preventDefault();
         onClose();
@@ -59,7 +59,7 @@ export function Dialog({
             {title}
           </h2>
           {description ? (
-            <p className="text-sm text-slate-600">{description}</p>
+            <p className="text-sm text-content-secondary">{description}</p>
           ) : null}
         </header>
         <div className="space-y-4">{children}</div>

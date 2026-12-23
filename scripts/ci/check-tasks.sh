@@ -39,7 +39,9 @@ for task_file in "$SPECS_DIR"/SPEC-*/task.md; do
     fi
   fi
 
-  ids=$(grep -oE 'T-[0-9]+' "$task_file" | sort)
+  # Solo el ID que abre cada línea de checklist; las menciones en prosa
+  # ("T-009..T-012", "validar T-019") no cuentan como tareas.
+  ids=$(sed -nE 's/^[[:space:]]*- \[[ x]\] (T-[0-9]+).*/\1/p' "$task_file" | sort || true)
   dupes=$(echo "$ids" | uniq -d || true)
   if [[ -n "$dupes" ]]; then
     echo "❌ $spec_name: IDs de tarea duplicados: $(echo "$dupes" | tr '\n' ' ')"

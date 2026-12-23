@@ -3,18 +3,17 @@
 from __future__ import annotations
 
 import uuid
-from datetime import datetime
 from typing import Annotated
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from app.db.models import Reception
 from app.schemas.client import ClientRead
+from app.schemas.common import UtcDatetime
 from app.schemas.package import (
     PackageSummary,
     ReceptionSource,
     UserSummary,
-    to_user_summary,
 )
 
 Code128 = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=128)]
@@ -84,8 +83,8 @@ class ReceptionResponse(BaseModel):
     client: ClientRead | None
     is_external: bool
     source: ReceptionSource
-    occurred_at: datetime
-    created_at: datetime
+    occurred_at: UtcDatetime
+    created_at: UtcDatetime
     duplicate_confirmed: bool
     previous_reception_id: uuid.UUID | None
     registered_by: UserSummary

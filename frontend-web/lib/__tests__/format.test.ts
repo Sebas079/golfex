@@ -24,6 +24,6 @@ describe("clientKindLabel", () => {
   it("traduce los tres tipos de cliente", () => {
     expect(clientKindLabel("regular")).toBe("Cliente regular");
     expect(clientKindLabel("external")).toBe("Cliente externo");
-    expect(clientKindLabel("generic")).toBe("Cliente generico");
+    expect(clientKindLabel("generic")).toBe("Cliente genérico");
   });
 });

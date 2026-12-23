@@ -10,7 +10,7 @@ mismo modelo corra en SQLite (tests locales) y PostgreSQL (CI/produccion).
 from __future__ import annotations
 
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from decimal import Decimal
 
 from sqlalchemy import (
@@ -37,7 +37,7 @@ from app.db.base import Base
 
 
 def utcnow() -> datetime:
-    return datetime.now(timezone.utc)
+    return datetime.now(UTC)
 
 
 CLIENT_KIND = Enum(

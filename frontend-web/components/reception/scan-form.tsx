@@ -140,8 +140,8 @@ export function ScanForm() {
             disabled={busy}
             aria-describedby="qr-help"
           />
-          <p id="qr-help" className="text-xs text-slate-500">
-            Pega el contenido del QR (JSON o lineas clave:valor). El escaneo
+          <p id="qr-help" className="text-xs text-content-secondary">
+            Pega el contenido del QR (JSON o líneas clave:valor). El escaneo
             principal se hace desde la app Android.
           </p>
         </div>
@@ -157,7 +157,7 @@ export function ScanForm() {
             <p>{state.message}</p>
             {state.correlationId ? (
               <p className="mt-1 text-xs">
-                Correlacion: {state.correlationId}
+                Correlación: {state.correlationId}
               </p>
             ) : null}
           </Alert>
