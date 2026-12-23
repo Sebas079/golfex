@@ -17,6 +17,9 @@ from app.core.errors import Unauthorized
 
 # Entornos donde se permite el token simple de desarrollo. Nunca produccion.
 DEV_LOGIN_ENVS = frozenset({"local", "dev"})
+# Entornos donde se exponen la UI de docs y el esquema OpenAPI. Nunca staging
+# ni produccion (T-022, QA-002).
+DOCS_ENVS = frozenset({"local", "dev"})
 
 
 def decode_access_token(token: str, settings: Settings) -> dict[str, Any]:

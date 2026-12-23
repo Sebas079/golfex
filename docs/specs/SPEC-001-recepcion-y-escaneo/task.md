@@ -1,5 +1,5 @@
 # task.md — SPEC-001 Recepción y escaneo
-> Progreso: 19/20 (95%) · Actualizado: 2026-12-20
+> Progreso: 21/22 (95%) · Actualizado: 2026-12-22
 
 Checklist de implementación de SPEC-001. Solo dos estados: `[ ]` pendiente y
 `[x]` terminada. Cada tarea referencia al menos un `RF-xxx` de `spec.md`.
@@ -13,6 +13,8 @@ Checklist de implementación de SPEC-001. Solo dos estados: `[ ]` pendiente y
 - [x] T-006 — Registrar usuario, fecha y hora en cada ingreso · RF-013 · @backend-dev-agent · AC: todo ingreso tiene auditoría completa
 - [x] T-007 — Almacenar `hash_code` y `security_digit` sin validarlos en recepción · RF-015 · @backend-dev-agent · AC: campos persistidos y disponibles para la entrega
 - [x] T-008 — Devolver confirmación con código de paquete y cliente asociado · RF-014 · @backend-dev-agent · AC: la respuesta incluye ambos datos
+- [x] T-021 — Normalizar el `field` de errores de validación ante JSON malformado · RF-012 · @backend-dev-agent · AC: `errors[0].field` es `"body"` y no un índice numérico (corrige QA-001) · 2026-12-22 · `validation_handler` + `test_validation_errors.py` (5)
+- [x] T-022 — Exponer `/docs` y `/openapi.json` solo en entornos `local`/`dev` · RF-001/RF-014 · @backend-dev-agent · AC: en staging/producción ambas rutas devuelven 404 (corrige QA-002) · 2026-12-22 · `DOCS_ENVS` + `test_docs_env.py` (5)
 
 > Fechas normalizadas a UTC en los schemas (`UtcDatetime`) el 2026-12-05:
 > SQLite devuelve `datetime` naive y el navegador lo interpretaba como hora
@@ -60,6 +62,7 @@ Checklist de implementación de SPEC-001. Solo dos estados: `[ ]` pendiente y
 > dos `raise` defensivos). Hallazgos bajos: QA-001 (`field` numérico en JSON
 > malformado), QA-002 (docs/OpenAPI expuestos en todo entorno), QA-003
 > (concurrencia OK en SQLite; validar en PostgreSQL).
+> 2026-12-21: QA-001 y QA-002 se corrigen con T-021 y T-022 (backend).
 
 ## DevOps
 - [ ] T-016 — Migración de BD para ingresos, duplicados y auditoría · RF-005/RF-013/RF-015 · @devops-agent · AC: migración reversible y aplicada en staging

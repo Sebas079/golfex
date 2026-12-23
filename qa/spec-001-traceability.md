@@ -133,8 +133,8 @@ Notas:
 - **Impacto:** bajo; el rechazo es 4xx correcto, `detail` es descriptivo
   ("El cuerpo de la peticion no es valido.") y el motivo (`JSON decode error`)
   está presente. Solo la clave `field` es poco descriptiva.
-- **Recomendación (no aplicada, fuera de alcance):** mapear a `"body"` cuando
-  `loc` contenga componentes no textuales.
+- **Recomendación (aplicada en T-021, 2026-12-22):** mapear a `"body"` cuando
+  `loc` contenga componentes no textuales (`test_validation_errors.py`, 5 tests).
 
 ### QA-002 · Severidad Baja · Swagger/OpenAPI habilitados en todo entorno
 - **Qué:** `create_app` define `docs_url="/api/v1/docs"` y
@@ -144,8 +144,9 @@ Notas:
 - **Evidencia:** inspección de `backend/app/main.py`; el resto de la API sí
   exige Bearer (`test_receptions_api.py::test_scan_requires_authentication`,
   `::test_invalid_token_is_rejected`, `::test_inactive_user_is_forbidden`).
-- **Recomendación:** habilitar docs solo en `local|dev` (o restringir por
-  IP/allowlist en Nginx). No aplicado.
+- **Recomendación (aplicada en T-022, 2026-12-22):** habilitar docs solo en
+  `local|dev` (`DOCS_ENVS`); en staging/producción ambas rutas dan 404
+  (`test_docs_env.py`, 5 tests).
 
 ### QA-003 · Informativo · Concurrencia T-015 verificada sin defecto (SQLite)
 - **Escenario:** dos escaneos simultáneos del mismo QR nuevo, `asyncio.gather`

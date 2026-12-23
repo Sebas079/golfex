@@ -3,4 +3,4 @@
 
 | Spec | Estado | Tareas | Progreso | Owner |
 |------|--------|--------|----------|-------|
-| SPEC-001-recepcion-y-escaneo | approved | 15/20 | 75% | @architect-agent |
+| SPEC-001-recepcion-y-escaneo | approved | 21/22 | 95% | @architect-agent |

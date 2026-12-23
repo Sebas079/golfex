@@ -1,6 +1,6 @@
 ﻿# Memory.md — GoFlex Platform
 > Bitácora operativa SDD · Máx. 50 líneas · Lo obsoleto se resume o se elimina
-> Actualizado: 2026-12-20 · Fase: 1 · v16
+> Actualizado: 2026-12-22 · Fase: 1 · v17
 
 ## 1. Decisiones importantes (máx. 10)
 - [2026-10-20] SDD estricto: sin spec aprobada no hay código; `Memory.md` obligatorio en cada PR (≤ 50 líneas). Ref: CONSTITUCION §1.
@@ -29,7 +29,7 @@
 - [2026-12-08] Contrato de escaneo validado por LAN (201, 409 con `previous_reception`, 200 confirmado) y 3 QR de prueba fuera del repo; commit `e60a078`.
 - [2026-12-11] Backend acepta token de desarrollo (comparación en tiempo constante, se ignora fuera de local/dev): 59 tests y 94% cobertura; web y app usan `1234`.
 - [2026-12-11] Escaneo real desde el T612B (Android 14) por USB: paquete externo `8899001122` registrado con `source=qr`; T-018 cerrada.
-- [2026-12-20] Android T-019/T-020 validado en el T612B (13/12); CI: paridad OpenAPI (T-017), YAML estricto e INDEX regenerado; QA: 75 tests en `tests/`, matriz RF y `clients.py` 93%; SPEC-001 19/20.
+- [2026-12-20] Android T-019/T-020 en T612B; T-017 paridad OpenAPI + YAML estricto, INDEX; QA 75 tests, `clients.py` 93%. [2026-12-22] T-021/T-022 (QA-001/002): `field="body"` y docs/OpenAPI solo en `local|dev`; backend 69 tests / 94.04%; SPEC-001 21/22.
 
 ## 3. Errores y aprendizajes (máx. 10)
 - [2026-10-20] ❌ No existía `/docs/specs` aunque la Constitución la exigía → ✅ Crear la estructura en Fase 0.
@@ -47,4 +47,4 @@
 - El cronograma de 10 semanas es agresivo para 4 módulos + mobile + BI.
 - `packages.status` solo admite `received` (la UI lo muestra como `in_warehouse`); los 7 estados se alinearán en SPEC-002.
 - `next@14.2.15` mantiene una vulnerabilidad conocida; el registro previo de 14.2.35 no se sostuvo tras la recuperación.
-- T-016 pendiente (staging: migración 0001 + cabeceras Nginx); QA baja: QA-001 (`field` numérico en JSON malformado), QA-002 (docs/OpenAPI en todo entorno); revalidar concurrencia en PostgreSQL.
+- T-016 pendiente (staging: migración 0001 + cabeceras Nginx); revalidar concurrencia (T-015) contra PostgreSQL real.
