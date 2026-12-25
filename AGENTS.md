@@ -21,6 +21,7 @@ y las lecturas obligatorias antes de tocar el repositorio.
 | `@mobile-dev-agent` | App Android Kotlin, Room y GPS | `android-app/` | `feature/mobile` |
 | `@devops-agent` | VPS, Docker, Nginx, CI/CD y backups | `deploy/`, `docker/`, `.github/workflows/`, `scripts/`, `nginx.conf`, `docker-compose*.yml`, `Dockerfile*` | `feature/devops` |
 | `@qa-security-agent` | Tests, SAST/DAST, rendimiento | `tests/`, `e2e/`, `cypress/`, `qa/` | `feature/qa` |
+| `@security-agent` | Seguridad de la aplicación: tests de seguridad, SAST/DAST, hardening y aprobación de seguridad para producción | `security/`, `docs/security/`, `docs/audits/security/` | `feature/security` |
 | `@auditor-agent` | Gatekeeper de producción (solo lectura) | `docs/audits/` | Aprobación / merge a `main` |
 
 Los archivos de configuración viven en `.opencode/agents/` y los permisos se
@@ -35,8 +36,13 @@ aplican con OpenCode. La configuración global está en `opencode.jsonc`.
 4. **Implementación:** cada agente toma solo sus tareas y su alcance.
 5. **Verificación:** lint, tests, cobertura ≥ 80%, OpenAPI/ERD actualizados.
 6. **Registro:** `task.md` marcado y `Memory.md` actualizado (≤ 50 líneas).
-7. **Auditoría:** `@auditor-agent` revisa contra la spec y emite veredicto.
-8. **Merge:** solo con veredicto favorable se integra a `main`.
+7. **Seguridad:** `@security-agent` ejecuta pruebas y análisis de seguridad y
+   emite veredicto vinculante; con hallazgos CRÍTICO/ALTO el cambio vuelve a
+   corrección.
+8. **Auditoría:** `@auditor-agent` revisa contra la spec y emite veredicto; no
+   autoriza producción sin el veredicto de seguridad favorable.
+9. **Merge:** solo con veredicto favorable del auditor y aprobación de
+   seguridad del `@security-agent` se integra a `main` y se despliega.
 
 ## Reglas innegociables (resumen)
 
@@ -46,7 +52,11 @@ aplican con OpenCode. La configuración global está en `opencode.jsonc`.
 - Tests verdes y cobertura ≥ 80%.
 - Respetar el alcance de edición de cada agente.
 - Actualizar `task.md` y `Memory.md` en cada cambio.
-- El auditor es el único que autoriza producción.
+- La seguridad es un gate vinculante: `@security-agent` prueba que todo esté
+  seguro y da (o rechaza) el OK de seguridad para producción.
+- El `@auditor-agent` es el único que autoriza el merge a `main` y el
+  despliegue, y no puede autorizar producción sin la aprobación del
+  `@security-agent`.
 
 El detalle completo está en `docs/engineering-standards.md`.
 
@@ -72,5 +82,7 @@ bash scripts/ci/sync-index.sh docs/specs
 - En OpenCode, seleccioná el agente en el menú o mencioná su ID.
 - El agente principal (`build`) puede delegar en los subagentes.
 - Para una auditoría, invocá explícitamente a `@auditor-agent`.
+- Para la aprobación de seguridad previa a producción, invocá explícitamente a
+  `@security-agent`.
 - Si cambiás `opencode.jsonc` o `.opencode/agents/`, reiniciá OpenCode o abrí
   una sesión nueva para que tome la configuración.

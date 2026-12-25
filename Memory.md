@@ -7,7 +7,7 @@
 - [2026-10-20] Specs en `docs/specs/SPEC-NNN-nombre/` (`spec.md` + `task.md` + `assets/`) con EARS `RF-xxx`; tareas `T-xxx` con checkboxes y progreso validado por CI, dashboard en `INDEX.md`; ciclo: draft → in-review → approved → in-progress → implemented → superseded.
 - [2026-10-20] Docs y specs en español; código, identificadores, commits y OpenAPI en inglés.
 - [2026-10-21] SPEC-001 aprobada: recepción online, duplicados con confirmación, externos reutilizables, hash/security_digit solo almacenados.
-- [2026-10-21] Squad configurada en `.opencode/agents/` (7 roles) con permisos por ruta; `opencode.jsonc` aplica la política global de seguridad.
+- [2026-10-21] Squad configurada en `.opencode/agents/` (8 roles) con permisos por ruta; `opencode.jsonc` aplica la política global de seguridad. [2026-12-25] Nuevo `@security-agent`: responsable de seguridad, tests SAST/DAST/OWASP y veredicto vinculante para producción; `@auditor-agent` requiere su OK.
 - [2026-10-31] MVP definido: cadena completa hasta PoD, ruteo manual, offline online-first, ML solo lectura y Maps por intents. Ref: `docs/MVP.md`.
 - [2026-11-07] Backend local sobre SQLite; PostgreSQL 16 se valida en CI. Auth JWT provisional hasta SPEC-006.
 - [2026-11-08] El escaneo de QR se hará desde la app Android; la web queda como respaldo (pegar/cargar). Tareas T-018..T-020.

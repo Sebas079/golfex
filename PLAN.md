@@ -212,8 +212,9 @@ El desarrollo de GoFlex Platform es ejecutado por un equipo de agentes especiali
 3. **`@frontend-web-agent` (Next.js Specialist):** Desarrolla el panel web, UI/UX, gráficos de BI y consumo de APIs REST/WSS.  
 4. **`@mobile-dev-agent` (Kotlin Android Developer):** Desarrolla la app Android nativa, Room offline, GPS y prueba de entrega.  
 5. **`@devops-agent` (Infrastructure & SysAdmin):** Administra el VPS de Hostinger, Docker, Nginx, CI/CD, backups y monitorización.  
-6. **`@qa-security-agent` (QA & Security):** Escribe y ejecuta tests unitarios, de integración, E2E, SAST/DAST y pruebas de rendimiento.  
-7. **`@auditor-agent` (Auditor & Gatekeeper):** Verifica el cumplimiento SDD, seguridad, rendimiento y cobertura, y autoriza el merge a `main` y el despliegue.
+6. **`@qa-security-agent` (QA & Performance):** Escribe y ejecuta tests unitarios, de integración, E2E, SAST/DAST y pruebas de rendimiento bajo la estrategia de seguridad del `@security-agent`.  
+7. **`@security-agent` (Application Security & Release Approver):** Responsable de la seguridad del proyecto: pruebas de seguridad, SAST/DAST, hardening OWASP y veredicto vinculante de seguridad para producción.  
+8. **`@auditor-agent` (Auditor & Gatekeeper):** Verifica el cumplimiento SDD, rendimiento y cobertura, y autoriza el merge a `main` y el despliegue solo con el veredicto favorable del `@security-agent`.
 
 # **5.2 Matriz de Permisos de Archivos y Entornos**
 
@@ -225,13 +226,16 @@ El desarrollo de GoFlex Platform es ejecutado por un equipo de agentes especiali
 | **`@mobile-dev-agent`** | `/android-app` | Local Android SDK | Push a `feature/mobile` |
 | **`@devops-agent`** | `/deploy`, `/docker`, `.github/workflows`, `/scripts`, `nginx.conf` | VPS SSH / Staging | Push a `feature/devops` |
 | **`@qa-security-agent`** | `/tests`, `/e2e`, `/cypress`, `/qa` | Container Dev / Staging | Push a `feature/qa` |
+| **`@security-agent`** | `/security`, `/docs/security`, `/docs/audits/security` (+ solo lectura del repo) | Local / Staging (sin prod) | Push a `feature/security` |
 | **`@auditor-agent`** | Todo el repositorio (solo lectura) + `/docs/audits` | VPS Staging / Prod | Approval / Merge a `main` |
 
 > La configuración operativa de permisos vive en `.opencode/agents/*.md` y `opencode.jsonc`. Esta matriz es el resumen de gobernanza; los estándares comunes están en `docs/engineering-standards.md`.
 
-# **5.3 Protocolo de Auditoría y Control Final (`@auditor-agent`)**
+# **5.3 Protocolo de Seguridad, Auditoría y Control Final (`@security-agent` + `@auditor-agent`)**
 
-El agente **`@auditor-agent`** actúa como el guardián estricto antes del paso a producción (*Gatekeeper*). Ningún cambio se despliega en la rama `main` ni en el entorno de producción del VPS sin su firma digital y reporte de aprobación.\[ Agentes de Dev \] \---\> Pull Request \---\> \[ @auditor-agent \] \---\> Pass \---\> Merge a Main / Deploy VPS
+El agente **`@security-agent`** es el responsable de la seguridad del proyecto y actúa como **gate de seguridad vinculante**: ejecuta y verifica pruebas de seguridad, SAST/DAST, OWASP Top 10, secretos, dependencias, TLS, cabeceras y rate limiting, y emite `VEREDICTO DE SEGURIDAD: APROBADO | RECHAZADO` en `docs/audits/security/`. Cualquier hallazgo CRÍTICO o ALTO bloquea producción.
+
+El agente **`@auditor-agent`** actúa como el guardián estricto del SDD antes del paso a producción (*Gatekeeper*). Ningún cambio se despliega en la rama `main` ni en el entorno de producción del VPS sin el veredicto favorable del `@security-agent` y la firma digital y reporte de aprobación del `@auditor-agent`.\[ Agentes de Dev \] \---\> Pull Request \---\> \[ @security-agent \] \---\> Pass \---\> \[ @auditor-agent \] \---\> Pass \---\> Merge a Main / Deploy VPS
 
                                                  |
 
@@ -253,6 +257,7 @@ El agente **`@auditor-agent`** actúa como el guardián estricto antes del paso 
 5. **Cobertura de Tests:** Mínimo 80% de cobertura en tests unitarios e integración en Backend (`pytest`) y Frontend/Mobile.
 6. **Memoria y Progreso:** `Memory.md` actualizado y ≤ 50 líneas; `task.md` coherente con el código y con `docs/specs/INDEX.md`.
 7. **Gobernanza de Agentes:** Se respetaron los permisos de `.opencode/agents/*.md` y `opencode.jsonc`; no se modificó la configuración sin aprobación.
+8. **Aprobación de Seguridad:** Existe `VEREDICTO DE SEGURIDAD: APROBADO` del `@security-agent` con evidencia, sin hallazgos CRÍTICOS ni ALTOS abiertos y con el reporte en `docs/audits/security/`.
 
 ---
 

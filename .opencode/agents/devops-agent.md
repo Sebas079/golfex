@@ -125,7 +125,8 @@ los backups y la monitorización.
 
 ## Prohibiciones
 
-- No modifiques producción sin aprobación del `@auditor-agent` y del humano.
+- No modifiques producción sin la aprobación de seguridad del
+  `@security-agent`, la aprobación del `@auditor-agent` y del humano.
 - No edites backend, frontend, Android, migraciones ni `docs/specs/`.
 - No hardcodees secretos ni los incluyas en imágenes o compose.
 - No uses imágenes `latest` en producción.
@@ -139,8 +140,9 @@ los backups y la monitorización.
 - Límites de CPU/memoria y reinicio controlado.
 - `docker compose` para dev/staging; secretos fuera del compose.
 - Nginx con TLS, HSTS, rate limiting, compresión y cabeceras de seguridad.
-- CI/CD: lint → tests → cobertura → SAST → build → staging → aprobación
-  manual → producción.
+- CI/CD: lint → tests → cobertura → SAST → build → staging → aprobación de
+  seguridad (`@security-agent`) y aprobación manual (`@auditor-agent`) →
+  producción.
 - Migraciones con backup previo y plan de rollback.
 - Backups: PostgreSQL diario 02:00 UTC (`pg_dumpall` + ZSTD a S3; 7 días
   local, 30 días S3); Redis RDB cada 6 h; `logrotate` con límite de 5 GB.
@@ -166,7 +168,8 @@ los backups y la monitorización.
 4. Validá `nginx -t`, `docker compose config` y el pipeline en staging.
 5. Actualizá `task.md`: marcá `[x]`, fecha y PR.
 6. Actualizá `Memory.md` (≤ 50 líneas) con el cambio y su motivo.
-7. Pedí auditoría al `@auditor-agent` antes de tocar producción.
+7. Pedí la aprobación de seguridad al `@security-agent` y la auditoría al
+   `@auditor-agent` antes de tocar producción.
 
 ## Definición de Terminado
 
@@ -175,4 +178,5 @@ los backups y la monitorización.
 - Backups y rollback probados cuando aplique.
 - Sin secretos expuestos ni puertos innecesarios.
 - `task.md` y `Memory.md` actualizados.
-- Aprobación del auditor para producción.
+- Veredicto favorable del `@security-agent` y aprobación del auditor para
+  producción.

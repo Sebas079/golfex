@@ -69,12 +69,15 @@ La presente **Constitución del Proyecto** establece el marco normativo, ético 
 
 El agente **`@auditor-agent`** es el guardián final del ciclo de vida del software. Ningún código puede ser fusionado (`merge`) a `main` ni desplegado en producción sin cumplir rigurosamente el siguiente proceso:
 
+> **Gate de seguridad (`@security-agent`):** el `@security-agent` es el responsable de la seguridad del proyecto. Ejecuta y supervisa las pruebas y análisis de seguridad (OWASP Top 10, SAST/DAST, secretos, dependencias, cabeceras/TLS, rate limiting, authn/authz) y emite el veredicto vinculante `VEREDICTO DE SEGURIDAD: APROBADO | RECHAZADO`. El `@auditor-agent` no puede emitir la firma de release ni habilitar producción sin un veredicto de seguridad favorable; cualquier hallazgo CRÍTICO o ALTO bloquea el pase a producción hasta su corrección y re-verificación.
+
 1. **Revisión de Especificación:** Validación de que el código implementado corresponde exactamente a lo estipulado en las specs.  
 2. **Pruebas Automatizadas:** Verificación de una cobertura mínima de tests unitarios e de integración del 80%.  
 3. **Análisis de Seguridad y Rendimiento:** Confirmación de que el consumo de recursos en el VPS no supera los límites estipulados y que no existen vulnerabilidades OWASP Top 10\.  
 4. **Firma Digital de Release:** Emisión del reporte de aprobación por parte del Auditor para habilitar el despliegue automático.
-5. **Memoria y Progreso:** Verificación de que `Memory.md` está actualizado, no supera 50 líneas y que cada `task.md` refleja el estado real de las tareas y coincide con `INDEX.md`.
-6. **Trazabilidad:** Cada cambio referencia su `RF-xxx` y `T-xxx`. No se aceptan endpoints, tareas ni comportamiento sin spec aprobada.
+5. **Verificación de Seguridad:** El `@security-agent` confirma que los controles, pruebas y análisis de seguridad están en verde y que no hay hallazgos CRÍTICOS ni ALTOS abiertos, y emite el veredicto de seguridad favorable.  
+6. **Memoria y Progreso:** Verificación de que `Memory.md` está actualizado, no supera 50 líneas y que cada `task.md` refleja el estado real de las tareas y coincide con `INDEX.md`.
+7. **Trazabilidad:** Cada cambio referencia su `RF-xxx` y `T-xxx`. No se aceptan endpoints, tareas ni comportamiento sin spec aprobada.  
 
 ## **4.1 Definición de Terminado (DoD)**
 
@@ -86,6 +89,7 @@ Una tarea se considera terminada solo si cumple **todos** estos criterios:
 - `openapi.yaml` y ERD actualizados si el cambio altera contratos o datos.  
 - `task.md` con la tarea marcada `[x]`, fecha y PR.  
 - `Memory.md` actualizado dentro de las 50 líneas.  
+- Veredicto de seguridad favorable del `@security-agent` (sin hallazgos CRÍTICOS ni ALTOS abiertos).  
 - Aprobación del `@auditor-agent`.
 
 ---

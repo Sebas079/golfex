@@ -53,7 +53,7 @@ El desarrollo de **GoFlex Platform** se ejecutará dentro de un entorno unificad
 * **Herramientas de trabajo:** VS Code \+ OpenCode.  
 * **Configuración:** `.opencode/agents/qa-security-agent.md`.  
 * **Ámbito de Acción:** Directorios `/tests`, `/e2e`, `/cypress` y `/qa`. Los tests unitarios de backend (`/backend/tests`) son propiedad del `@backend-dev-agent`; QA los lee y ejecuta.  
-* **Responsabilidad:** Crear y ejecutar suites de pruebas de integración, E2E, rendimiento con Locust y análisis de seguridad (SAST/DAST).  
+* **Responsabilidad:** Crear y ejecutar suites de pruebas de integración, E2E, rendimiento con Locust y análisis (SAST/DAST) bajo la estrategia de seguridad del `@security-agent`.  
 * **Prohibición Estricta:** No escribe código funcional para features de producción, no edita tests unitarios de backend, no modifica specs y no deshabilita tests sin aprobación.
 
 ## **2.6 `@auditor-agent` (Auditor y Guardián de Producción)**
@@ -61,8 +61,8 @@ El desarrollo de **GoFlex Platform** se ejecutará dentro de un entorno unificad
 * **Herramientas de trabajo:** VS Code \+ OpenCode (Lectura y ejecución de linters/auditoría).  
 * **Configuración:** `.opencode/agents/auditor-agent.md`.  
 * **Ámbito de Acción:** Repositorio completo en modo Solo Lectura/Auditoría; único directorio de escritura: `docs/audits/`.  
-* **Responsabilidad:** Verificar el cumplimiento estricto del SDD, validar que los endpoints y la app cumplan con la spec, comprobar seguridad y rendimiento, y autorizar el merge a la rama `main` para el despliegue al VPS Hostinger.  
-* **Prohibición Estricta:** No puede autorizar pases a producción con fallas de tests, cobertura < 80%, sin documentación en specs, con `Memory.md` desactualizado o con brechas de seguridad. No corrige código ni hace merge por sí mismo.
+* **Responsabilidad:** Verificar el cumplimiento estricto del SDD, validar que los endpoints y la app cumplan con la spec, comprobar rendimiento y cobertura, y autorizar el merge a la rama `main` para el despliegue al VPS Hostinger solo con la aprobación de seguridad previa del `@security-agent`.  
+* **Prohibición Estricta:** No puede autorizar pases a producción con fallas de tests, cobertura < 80%, sin documentación en specs, con `Memory.md` desactualizado, con brechas de seguridad o sin el veredicto favorable del `@security-agent`. No corrige código ni hace merge por sí mismo.
 
 ## **2.7 `@devops-agent` (Infraestructura y SysAdmin)**
 
@@ -70,7 +70,15 @@ El desarrollo de **GoFlex Platform** se ejecutará dentro de un entorno unificad
 * **Configuración:** `.opencode/agents/devops-agent.md`.  
 * **Ámbito de Acción:** `deploy/`, `docker/`, `scripts/`, `.github/workflows/`, `nginx.conf`, `docker-compose*.yml`, `Dockerfile*` y `.env.example`.  
 * **Responsabilidad:** Administrar el VPS Hostinger, Docker, Nginx, CI/CD, backups, monitorización y secretos.  
-* **Prohibición Estricta:** No modifica código de aplicación, migraciones ni specs; no toca producción sin aprobación del Auditor y del humano.
+* **Prohibición Estricta:** No modifica código de aplicación, migraciones ni specs; no toca producción sin aprobación del `@security-agent`, del Auditor y del humano.
+
+## **2.8 `@security-agent` (Ingeniero de Seguridad de la Aplicación y Aprobador de Producción)**
+
+* **Herramientas de trabajo:** VS Code \+ OpenCode (lectura, ejecución de herramientas de seguridad/pruebas y reportes).
+* **Configuración:** `.opencode/agents/security-agent.md`.
+* **Ámbito de Acción:** `security/`, `docs/security/`, `docs/audits/security/`, `task.md` y `Memory.md`; el resto del repositorio es de solo lectura.
+* **Responsabilidad:** Ser el responsable de la seguridad del proyecto: definir controles, ejecutar y supervisar pruebas de seguridad (autenticación, autorización, OWASP Top 10, SAST/DAST, secretos, dependencias, cabeceras/TLS, rate limiting), verificar fixes y emitir el veredicto vinculante de seguridad que habilita o bloquea el pase a producción.
+* **Prohibición Estricta:** No escribe ni corrige código funcional de producción, no aprueba producción con hallazgos CRÍTICOS/ALTOS abiertos, secretos expuestos, controles sin verificar o cobertura < 80%, y no hace merge, push a `main`/`staging` ni deploy.
 
 ---
 

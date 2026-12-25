@@ -25,8 +25,12 @@
 3. Se genera `task.md` con tareas `T-xxx` trazables a `RF-xxx`.
 4. El agente especializado implementa solo las tareas de su alcance.
 5. Ejecuta lint, tests y cobertura; actualiza `task.md` y `Memory.md`.
-6. El `@auditor-agent` audita contra la spec y emite veredicto.
-7. Solo con veredicto favorable se mergea a `main` y se despliega.
+6. El `@security-agent` ejecuta pruebas y análisis de seguridad y emite
+   veredicto de seguridad vinculante (APROBADO/RECHAZADO).
+7. El `@auditor-agent` audita contra la spec y emite veredicto; no aprueba sin
+   el veredicto favorable del `@security-agent`.
+8. Solo con veredicto favorable del auditor y aprobación de seguridad se mergea
+   a `main` y se despliega.
 
 ## 3. Reglas innegociables
 
@@ -39,7 +43,8 @@
 6. Los tests deben pasar y la cobertura debe ser ≥ 80% antes del handoff.
 7. `task.md` y `Memory.md` (≤ 50 líneas) se actualizan en cada cambio.
 8. Commits convencionales y ramas `feature/<área>-<slug>`.
-9. El `@auditor-agent` es el único que autoriza merge a `main` y despliegue.
+9. El `@auditor-agent` es el único que autoriza merge a `main` y despliegue, y
+   solo con la aprobación de seguridad previa del `@security-agent`.
 10. Prohibido deshabilitar tests, lint o hooks (`--no-verify`).
 11. Prohibido `force push`, `reset --hard` o `clean -fd` sobre ramas
     compartidas.
@@ -100,6 +105,20 @@
 - Firewall y fail2ban activos; SSH solo con claves.
 - Nginx con TLS, HSTS, rate limiting y límites de body.
 - Separación de entornos: dev, staging y producción con credenciales distintas.
+
+### 4.6 Aprobación de seguridad para producción (`@security-agent`)
+
+- El `@security-agent` es el responsable de la seguridad del proyecto y su
+  veredicto es vinculante para pasar a producción.
+- Emite `VEREDICTO DE SEGURIDAD: APROBADO | RECHAZADO` tras ejecutar y verificar
+  pruebas de seguridad, SAST/DAST, escaneo de secretos, auditoría de
+  dependencias, OWASP Top 10, TLS 1.2+, cabeceras, rate limiting y CORS.
+- Cualquier hallazgo CRÍTICO o ALTO bloquea producción hasta su corrección y
+  re-verificación; los MEDIOS requieren plan de corrección aprobado.
+- El reporte se escribe en `docs/audits/security/SPEC-xxx-<fecha>.md` con
+  evidencia reproducible.
+- El `@auditor-agent` no puede autorizar merge a `main` ni despliegue sin el
+  veredicto favorable del `@security-agent`.
 
 ## 5. Backend (Python / FastAPI)
 
@@ -191,7 +210,8 @@
 - Un PR debe referenciar `SPEC-xxx`, `RF-xxx` y `T-xxx`.
 - PRs pequeños y revisables; sin cambios no relacionados.
 - Prohibido pushear directo a `main` o `staging`.
-- El `@auditor-agent` aprueba el merge; sin su firma no hay despliegue.
+- El `@auditor-agent` aprueba el merge; sin su firma y la aprobación de
+  seguridad previa del `@security-agent` no hay despliegue.
 
 ## 11. Observabilidad y rendimiento
 
@@ -211,7 +231,8 @@
 - OpenAPI y ERD actualizados si cambian contratos o datos.
 - `task.md` con la tarea marcada `[x]`, fecha y PR.
 - `Memory.md` actualizado dentro de las 50 líneas.
-- Revisión de seguridad sin hallazgos críticos.
+- Revisión de seguridad sin hallazgos CRÍTICOS ni ALTOS abiertos.
+- Veredicto de seguridad favorable del `@security-agent`.
 - Aprobación del `@auditor-agent`.
 
 ## 13. Conducta prohibida
