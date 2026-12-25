@@ -1,28 +1,44 @@
 openapi: 3.1.0
 
 info:
-  title: GoFlex Platform API — Recepción y escaneo
-  version: 1.0.0
-  summary: Ingreso de paquetes al depósito (escaneo de QR, carga manual, duplicados y consulta).
+  title: GoFlex Platform API — Recepción, acceso y clasificación
+  version: 2.0.0
+  summary: Ingreso de paquetes, control de acceso y RBAC, clasificación, ubicación y catálogo del depósito.
   description: |
-    Contrato HTTP derivado de `docs/specs/SPEC-001-recepcion-y-escaneo/spec.md`
-    (v1.0.0, `approved`). Cubre exclusivamente los requisitos RF-001 a RF-015 de
-    esa especificación.
+    Contrato HTTP derivado de `docs/specs/SPEC-001-recepcion-y-escaneo/spec.md`,
+    `docs/specs/SPEC-006-acceso-y-roles/spec.md` y
+    `docs/specs/SPEC-002-clasificacion-y-ubicacion/spec.md` (todas v1.0.0,
+    `approved`). Las seis operaciones de SPEC-001 se conservan sin cambios; las
+    operaciones derivadas de SPEC-006 y SPEC-002 se agregan en este documento.
 
     Convenciones:
 
     - Base path versionado: `/api/v1`.
-    - Autenticación `bearerAuth` (JWT). Los endpoints de login, refresh y RBAC
-      pertenecen a SPEC-006 y **no** se definen aquí.
+    - Autenticación (SPEC-006): el portal web usa cookie de sesión `goflex_access`
+      (`HttpOnly`, `Secure`, `SameSite=Strict`) y token CSRF en
+      `X-CSRF-Token` para toda operación que modifique estado; la app Android y
+      los clientes API usan `Authorization: Bearer <token>`. El canal (web o
+      Android) lo determina el endpoint invocado, nunca el cliente.
+    - Los endpoints de login y refresh web fijan y limpian las cookies; los de
+      Android devuelven los tokens en el cuerpo.
+    - La inicialización del primer `admin` es una operación de plataforma fuera
+      de la API pública y **no** se expone aquí. La consulta de eventos de
+      seguridad corresponde a SPEC-005 y tampoco se expone aquí.
     - Errores en formato RFC 7807 (`application/problem+json`) con el miembro de
       extensión `correlation_id` para trazabilidad.
     - Los esquemas son contratos Pydantic y no reflejan las tablas del ORM: el
       modelo de datos vive en `docs/architecture/erd.md`.
     - Paginación obligatoria en listados (`page`, `page_size`, máximo 100).
     - Fechas en ISO 8601 con zona horaria (UTC).
+    - Clasificación y reubicación usan concurrencia optimista: el cliente envía
+      `expected_version` y un conflicto de estado o versión responde `409` sin
+      escribir (SPEC-002 RF-031, RF-032).
 
     Trazabilidad: cada operación declara `x-requirements` con los `RF-xxx` que
-    implementa. El pipeline de CI (T-017) valida esta paridad contra la spec.
+    implementa; las operaciones de SPEC-006 y SPEC-002 declaran además `x-spec`
+    para desambiguar la numeración de RF entre specs. Las operaciones derivadas
+    que aún no están implementadas en el backend llevan `x-pending: true` a nivel
+    de operación; el pipeline de CI (T-017) valida esta paridad.
 
 servers:
   - url: /api/v1
@@ -30,11 +46,19 @@ servers:
 
 tags:
   - name: receptions
-    description: Registro de ingresos de paquetes al depósito.
+    description: Registro de ingresos de paquetes al depósito (SPEC-001).
   - name: clients
-    description: Consulta de clientes para la carga manual y la asociación posterior.
+    description: Consulta de clientes para la carga manual y la asociación posterior (SPEC-001).
   - name: packages
-    description: Consulta de paquetes y su historial de ingresos.
+    description: Consulta de paquetes y su historial de ingresos (SPEC-001).
+  - name: auth
+    description: Inicio y renovación de sesión, cierre de sesión y cambio de contraseña propia (SPEC-006).
+  - name: users
+    description: Gestión de usuarios y roles por un `admin` (SPEC-006).
+  - name: classification
+    description: Identificación, sugerencia de zona, clasificación, reubicación y consulta de ubicación e historial (SPEC-002).
+  - name: warehouse-catalog
+    description: Mantenimiento del catálogo de zonas, racks y reglas de códigos postales (SPEC-002).
 
 security:
   - bearerAuth: []
@@ -613,6 +637,1898 @@ paths:
         '500':
           $ref: '#/components/responses/InternalServerError'
 
+  /auth/web/login:
+    post:
+      tags: [auth]
+      operationId: loginWebSession
+      summary: Iniciar sesión en el portal web.
+      description: |
+        Autentica con usuario y contraseña (SPEC-006 RF-002 a RF-007) y crea una
+        sesión de canal `web` determinada por el servidor (RF-013, RF-014). Fija
+        las cookies `goflex_access` (access JWT de vida ≤ 15 minutos) y
+        `goflex_refresh` (refresh token de un solo uso) con `HttpOnly`, `Secure`
+        y `SameSite=Strict` (RF-055), y devuelve el token CSRF en el cuerpo
+        (RF-056).
+
+        Un usuario inexistente, una contraseña incorrecta, una cuenta inactiva o
+        una cuenta bloqueada se rechazan siempre con `401` y
+        `code: invalid_credentials`, sin revelar si el usuario existe (RF-005,
+        RF-006, RF-024). Tras 5 intentos fallidos consecutivos dentro de 15
+        minutos la cuenta se bloquea 15 minutos (RF-022, RF-023, RF-028).
+
+        El límite de tasa es de 30 intentos por minuto por IP; el exceso responde
+        `429` (`rate_limited`).
+      x-pending: true
+      x-spec: SPEC-006
+      x-requirements: [RF-002, RF-003, RF-004, RF-005, RF-006, RF-007, RF-013, RF-014, RF-022, RF-023, RF-024, RF-025, RF-026, RF-028, RF-055, RF-056, RF-061, RF-065, RF-066, RF-067, RF-068]
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+      responses:
+        '200':
+          description: |
+            Sesión web iniciada. Las cookies de sesión viajan en `Set-Cookie`;
+            `absolute_expires_at` queda a 7 días de este login y no se extiende
+            con las renovaciones (RF-013).
+          headers:
+            Set-Cookie:
+              description: |
+                Cookies `goflex_access` y `goflex_refresh` con
+                `HttpOnly; Secure; SameSite=Strict; Path=/api/v1`.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WebSessionResponse'
+        '401':
+          $ref: '#/components/responses/InvalidCredentials'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /auth/android/login:
+    post:
+      tags: [auth]
+      operationId: loginAndroidSession
+      summary: Iniciar sesión en la app Android.
+      description: |
+        Autentica con usuario y contraseña (SPEC-006 RF-002 a RF-007) y crea una
+        sesión de canal `android` determinada por el servidor (RF-013, RF-014),
+        con vigencia absoluta de 30 días. Devuelve el access JWT (≤ 15 minutos)
+        y el refresh token de un solo uso en el cuerpo; la app los almacena en
+        almacenamiento cifrado respaldado por Android Keystore (RF-060).
+
+        Los rechazos por credenciales inválidas, cuenta inactiva o bloqueada son
+        genéricos (`401`, `code: invalid_credentials`; RF-005, RF-006, RF-024).
+        El exceso del límite de 30 intentos por minuto por IP responde `429`.
+      x-pending: true
+      x-spec: SPEC-006
+      x-requirements: [RF-002, RF-003, RF-004, RF-005, RF-006, RF-007, RF-013, RF-014, RF-022, RF-023, RF-024, RF-025, RF-026, RF-028, RF-060, RF-061, RF-065, RF-066, RF-067, RF-068]
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+      responses:
+        '200':
+          description: Sesión Android iniciada con tokens para almacenar en el dispositivo.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TokenPairResponse'
+        '401':
+          $ref: '#/components/responses/InvalidCredentials'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /auth/web/refresh:
+    post:
+      tags: [auth]
+      operationId: refreshWebSession
+      summary: Renovar la sesión del portal web.
+      description: |
+        Rota el refresh token presentado en la cookie `goflex_refresh` y emite un
+        nuevo access JWT y un nuevo refresh token; el presentado queda
+        invalidado (SPEC-006 RF-010). No extiende la vigencia absoluta de la
+        sesión (`absolute_expires_at` se mantiene, RF-013).
+
+        Exige el token CSRF de la sesión en `X-CSRF-Token` (RF-056, RF-057).
+        Un refresh token desconocido, vencido o revocado responde `401`
+        (`refresh_token_invalid`, RF-011). Si el token ya fue utilizado, se
+        revoca toda la sesión y se rechaza la renovación (RF-012).
+      x-pending: true
+      x-spec: SPEC-006
+      x-requirements: [RF-010, RF-011, RF-012, RF-013, RF-014, RF-015, RF-056, RF-057, RF-066, RF-067]
+      security:
+        - cookieAuth: []
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+      responses:
+        '200':
+          description: |
+            Sesión renovada. `Set-Cookie` reemplaza `goflex_access` y
+            `goflex_refresh`; el body devuelve el token CSRF vigente.
+          headers:
+            Set-Cookie:
+              description: Nuevas cookies `goflex_access` y `goflex_refresh` con `HttpOnly; Secure; SameSite=Strict`.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WebSessionResponse'
+        '401':
+          $ref: '#/components/responses/InvalidRefreshToken'
+        '403':
+          $ref: '#/components/responses/ForbiddenOperation'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /auth/android/refresh:
+    post:
+      tags: [auth]
+      operationId: refreshAndroidSession
+      summary: Renovar la sesión de la app Android.
+      description: |
+        Rota el refresh token presentado en el cuerpo y emite un nuevo access
+        JWT y un nuevo refresh token; el presentado queda invalidado
+        (SPEC-006 RF-010). La vigencia absoluta de 30 días de la sesión no se
+        extiende (RF-013).
+
+        Un refresh token desconocido, vencido o revocado responde `401`
+        (`refresh_token_invalid`, RF-011). La reutilización de un token ya
+        utilizado revoca la sesión y se rechaza (RF-012).
+      x-pending: true
+      x-spec: SPEC-006
+      x-requirements: [RF-010, RF-011, RF-012, RF-013, RF-014, RF-015, RF-060, RF-061, RF-066, RF-067]
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RefreshTokenRequest'
+      responses:
+        '200':
+          description: Sesión renovada con el nuevo par de tokens.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TokenPairResponse'
+        '401':
+          $ref: '#/components/responses/InvalidRefreshToken'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /auth/logout:
+    post:
+      tags: [auth]
+      operationId: logoutSession
+      summary: Cerrar la sesión actual.
+      description: |
+        Revoca la sesión actual, invalida su refresh token y su access token
+        vigente (SPEC-006 RF-008, RF-016). En el portal web limpia las cookies
+        de sesión y exige `X-CSRF-Token`; en Android el cliente borra los tokens
+        almacenados en el dispositivo (RF-009).
+
+        Es válido con cookie de sesión web o con Bearer. Sin sesión vigente
+        responde `401`.
+      x-pending: true
+      x-spec: SPEC-006
+      x-requirements: [RF-001, RF-008, RF-009, RF-016, RF-056, RF-057, RF-061, RF-066, RF-067]
+      security:
+        - cookieAuth: []
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+      responses:
+        '204':
+          description: |
+            Sesión revocada. En el portal web `Set-Cookie` expira las cookies
+            `goflex_access` y `goflex_refresh`.
+          headers:
+            Set-Cookie:
+              description: Cookies de sesión expiradas (solo sesión web).
+              schema:
+                type: string
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/ForbiddenOperation'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /auth/password:
+    put:
+      tags: [auth]
+      operationId: changeOwnPassword
+      summary: Cambiar la contraseña propia.
+      description: |
+        Actualiza la contraseña del usuario autenticado tras verificar la
+        contraseña actual (SPEC-006 RF-019, RF-020). La nueva contraseña debe
+        tener 12 a 128 caracteres, al menos una minúscula, una mayúscula, un
+        dígito y un carácter especial, y no coincidir con el nombre de usuario
+        ni con el nombre visible (RF-017, RF-018); si no cumple, se rechaza con
+        `422` y `code: password_policy_violation` sin cambios.
+
+        Si la contraseña actual no coincide, se rechaza con `422` y
+        `code: current_password_invalid` sin modificar la contraseña (RF-020).
+
+        Al completarse, se revocan todas las sesiones activas del usuario y se
+        exige un nuevo inicio de sesión (RF-021). Si la cuenta tenía
+        `must_change_password` pendiente, este es el único cambio de capacidad
+        permitido y la marca se levanta al completarlo (RF-051, RF-052).
+
+        Con sesión de cookie exige `X-CSRF-Token` (RF-056, RF-057).
+      x-pending: true
+      x-spec: SPEC-006
+      x-requirements: [RF-004, RF-017, RF-018, RF-019, RF-020, RF-021, RF-051, RF-052, RF-056, RF-057, RF-061, RF-066, RF-067]
+      security:
+        - cookieAuth: []
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChangePasswordRequest'
+      responses:
+        '204':
+          description: |
+            Contraseña actualizada. Todas las sesiones del usuario quedaron
+            revocadas; el cliente debe iniciar sesión de nuevo. En web las
+            cookies de sesión se expiran.
+          headers:
+            Set-Cookie:
+              description: Cookies de sesión expiradas (solo sesión web).
+              schema:
+                type: string
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/ForbiddenOperation'
+        '422':
+          description: |
+            Contraseña nueva débil (`password_policy_violation`) o contraseña
+            actual incorrecta (`current_password_invalid`). No se modifica
+            ningún dato ni sesión.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+              examples:
+                politicaDebil:
+                  summary: La nueva contraseña no cumple la política
+                  value:
+                    type: "https://goflex.local/problems/password-policy-violation"
+                    title: "Contraseña débil"
+                    status: 422
+                    detail: "La contraseña debe tener entre 12 y 128 caracteres y contener minúscula, mayúscula, dígito y carácter especial."
+                    instance: "/api/v1/auth/password"
+                    code: password_policy_violation
+                    correlation_id: "7c8d9e0f-1a2b-4c3d-9e4f-5a6b7c8d9e0f"
+                actualIncorrecta:
+                  summary: La contraseña actual no coincide
+                  value:
+                    type: "https://goflex.local/problems/current-password-invalid"
+                    title: "Contraseña actual incorrecta"
+                    status: 422
+                    detail: "La contraseña actual no coincide. No se modificó la contraseña."
+                    instance: "/api/v1/auth/password"
+                    code: current_password_invalid
+                    correlation_id: "8d9e0f1a-2b3c-4d4e-8f5a-6b7c8d9e0f1a"
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /users:
+    get:
+      tags: [users]
+      operationId: listUsers
+      summary: Listar usuarios del sistema.
+      description: |
+        Consulta paginada de usuarios para un `admin` (SPEC-006 RF-039). Devuelve
+        nombre de usuario, nombre visible, rol, estado activo y estado de
+        bloqueo; nunca expone hashes de contraseña ni tokens. Los roles
+        distintos de `admin` reciben `403` sin datos (RF-032, RF-033).
+      x-pending: true
+      x-spec: SPEC-006
+      x-requirements: [RF-001, RF-032, RF-033, RF-039]
+      security:
+        - cookieAuth: []
+        - bearerAuth: []
+      parameters:
+        - name: search
+          in: query
+          required: false
+          description: Texto a buscar en el nombre de usuario o el nombre visible (parcial, sin distinguir mayúsculas).
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 200
+        - name: role
+          in: query
+          required: false
+          description: Filtra por rol.
+          schema:
+            $ref: '#/components/schemas/UserRole'
+        - name: is_active
+          in: query
+          required: false
+          description: Filtra por estado activo.
+          schema:
+            type: boolean
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: Página de usuarios.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserPage'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/ForbiddenOperation'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+    post:
+      tags: [users]
+      operationId: createUser
+      summary: Crear un usuario.
+      description: |
+        Alta de usuario por un `admin` (SPEC-006 RF-035, RF-036) con nombre de
+        usuario, nombre visible, rol y contraseña inicial. La cuenta nace activa
+        (RF-036). El nombre de usuario es único sin distinguir mayúsculas ni
+        espacios exteriores (RF-037); un duplicado responde `409`
+        (`username_conflict`). Nombre vacío, rol fuera de los cuatro roles MVP o
+        contraseña que no cumple la política responden `422` (RF-038, RF-017,
+        RF-018). No existe registro público (RF-035).
+
+        Con sesión de cookie exige `X-CSRF-Token` (RF-056, RF-057).
+      x-pending: true
+      x-spec: SPEC-006
+      x-requirements: [RF-001, RF-004, RF-017, RF-018, RF-032, RF-033, RF-035, RF-036, RF-037, RF-038, RF-056, RF-057, RF-066, RF-067, RF-068]
+      security:
+        - cookieAuth: []
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UserCreateRequest'
+      responses:
+        '201':
+          description: Usuario creado y activo. Nunca devuelve la contraseña ni su hash.
+          headers:
+            Location:
+              description: URI del usuario creado.
+              schema:
+                type: string
+                format: uri-reference
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserRead'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/ForbiddenOperation'
+        '409':
+          description: |
+            El nombre de usuario ya existe comparando sin distinguir mayúsculas
+            ni espacios exteriores (`username_conflict`, RF-037). No se crea la
+            cuenta.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+              examples:
+                usuarioDuplicado:
+                  summary: Nombre de usuario duplicado
+                  value:
+                    type: "https://goflex.local/problems/username-conflict"
+                    title: "Nombre de usuario ya registrado"
+                    status: 409
+                    detail: "El nombre de usuario ya está en uso."
+                    instance: "/api/v1/users"
+                    code: username_conflict
+                    correlation_id: "9e0f1a2b-3c4d-4e5f-9a6b-7c8d9e0f1a2b"
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /users/{user_id}:
+    patch:
+      tags: [users]
+      operationId: updateUser
+      summary: Editar el nombre visible o el rol de un usuario.
+      description: |
+        Un `admin` edita el nombre visible o el rol de otro usuario (SPEC-006
+        RF-040); el nuevo rol aplica desde la siguiente petición del usuario
+        afectado (RF-034). El nombre de usuario no es editable.
+
+        Se rechaza con `409` y `code: last_admin_protection` si el cambio dejaría
+        el sistema sin al menos un `admin` activo (RF-046), y con
+        `self_admin_role_removal_forbidden` si un `admin` intenta quitarse a sí
+        mismo el rol `admin` (RF-045). El intento no modifica datos.
+
+        Con sesión de cookie exige `X-CSRF-Token` (RF-056, RF-057).
+      x-pending: true
+      x-spec: SPEC-006
+      x-requirements: [RF-001, RF-032, RF-033, RF-034, RF-040, RF-045, RF-046, RF-056, RF-057, RF-066, RF-067, RF-068]
+      security:
+        - cookieAuth: []
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/UserId'
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UserUpdateRequest'
+      responses:
+        '200':
+          description: Usuario actualizado.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserRead'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/ForbiddenOperation'
+        '404':
+          $ref: '#/components/responses/UserNotFound'
+        '409':
+          description: |
+            El cambio viola una protección de administradores
+            (`self_admin_role_removal_forbidden` o `last_admin_protection`,
+            RF-045 y RF-046). No se modifica el usuario.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+              examples:
+                ultimoAdmin:
+                  summary: El cambio dejaría el sistema sin admin activo
+                  value:
+                    type: "https://goflex.local/problems/last-admin-protection"
+                    title: "Operación rechazada"
+                    status: 409
+                    detail: "El sistema debe conservar al menos un administrador activo."
+                    instance: "/api/v1/users/1a2b3c4d-5e6f-4071-8293-a4b5c6d7e8f9"
+                    code: last_admin_protection
+                    correlation_id: "0f1a2b3c-4d5e-4f6a-8b7c-8d9e0f1a2b3c"
+                quitarseAdmin:
+                  summary: Un admin intenta quitarse su propio rol admin
+                  value:
+                    type: "https://goflex.local/problems/self-admin-role-removal-forbidden"
+                    title: "Operación rechazada"
+                    status: 409
+                    detail: "Un administrador no puede quitarse a sí mismo el rol admin."
+                    instance: "/api/v1/users/1a2b3c4d-5e6f-4071-8293-a4b5c6d7e8f9"
+                    code: self_admin_role_removal_forbidden
+                    correlation_id: "1a2b3c4d-5e6f-4a7b-9c8d-9e0f1a2b3c4d"
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /users/{user_id}/deactivate:
+    post:
+      tags: [users]
+      operationId: deactivateUser
+      summary: Desactivar un usuario.
+      description: |
+        Desactiva la cuenta sin borrarla físicamente y revoca todas sus sesiones
+        activas (SPEC-006 RF-041, RF-043). Un usuario desactivado no puede
+        iniciar sesión y sus tokens vigentes se rechazan; su referencia histórica
+        se conserva.
+
+        Se rechaza con `409` y `self_deactivation_forbidden` si un `admin` intenta
+        desactivar su propia cuenta (RF-044), y con `last_admin_protection` si
+        dejaría el sistema sin al menos un `admin` activo (RF-046).
+
+        Con sesión de cookie exige `X-CSRF-Token` (RF-056, RF-057).
+      x-pending: true
+      x-spec: SPEC-006
+      x-requirements: [RF-001, RF-032, RF-033, RF-041, RF-043, RF-044, RF-046, RF-056, RF-057, RF-066, RF-067, RF-068]
+      security:
+        - cookieAuth: []
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/UserId'
+        - $ref: '#/components/parameters/CsrfToken'
+      responses:
+        '200':
+          description: Usuario desactivado; sus sesiones activas quedaron revocadas.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserRead'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/ForbiddenOperation'
+        '404':
+          $ref: '#/components/responses/UserNotFound'
+        '409':
+          description: |
+            Protección de administradores: `self_deactivation_forbidden`
+            (RF-044) o `last_admin_protection` (RF-046). No se modifica el
+            usuario.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+              examples:
+                autoDesactivacion:
+                  summary: Un admin intenta desactivarse a sí mismo
+                  value:
+                    type: "https://goflex.local/problems/self-deactivation-forbidden"
+                    title: "Operación rechazada"
+                    status: 409
+                    detail: "Un administrador no puede desactivar su propia cuenta."
+                    instance: "/api/v1/users/1a2b3c4d-5e6f-4071-8293-a4b5c6d7e8f9/deactivate"
+                    code: self_deactivation_forbidden
+                    correlation_id: "2b3c4d5e-6f70-4a81-9d7e-0f1a2b3c4d5e"
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /users/{user_id}/activate:
+    post:
+      tags: [users]
+      operationId: activateUser
+      summary: Reactivar un usuario desactivado.
+      description: |
+        Reactiva una cuenta previamente desactivada y habilita nuevamente su
+        inicio de sesión (SPEC-006 RF-042). No restaura sesiones revocadas: el
+        usuario debe iniciar sesión de nuevo. Con sesión de cookie exige
+        `X-CSRF-Token` (RF-056, RF-057).
+      x-pending: true
+      x-spec: SPEC-006
+      x-requirements: [RF-001, RF-032, RF-033, RF-042, RF-056, RF-057, RF-066, RF-067, RF-068]
+      security:
+        - cookieAuth: []
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/UserId'
+        - $ref: '#/components/parameters/CsrfToken'
+      responses:
+        '200':
+          description: Usuario reactivado.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserRead'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/ForbiddenOperation'
+        '404':
+          $ref: '#/components/responses/UserNotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /users/{user_id}/unlock:
+    post:
+      tags: [users]
+      operationId: unlockUser
+      summary: Desbloquear una cuenta bloqueada por intentos fallidos.
+      description: |
+        Un `admin` desbloquea inmediatamente la cuenta: reinicia el contador de
+        intentos fallidos, la ventana de conteo y `locked_until` (SPEC-006
+        RF-027). Con sesión de cookie exige `X-CSRF-Token` (RF-056, RF-057).
+      x-pending: true
+      x-spec: SPEC-006
+      x-requirements: [RF-001, RF-027, RF-032, RF-033, RF-056, RF-057, RF-066, RF-067, RF-068]
+      security:
+        - cookieAuth: []
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/UserId'
+        - $ref: '#/components/parameters/CsrfToken'
+      responses:
+        '200':
+          description: Cuenta desbloqueada; el usuario puede iniciar sesión inmediatamente.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserRead'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/ForbiddenOperation'
+        '404':
+          $ref: '#/components/responses/UserNotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /users/{user_id}/reset-password:
+    post:
+      tags: [users]
+      operationId: adminResetUserPassword
+      summary: Restablecer la contraseña de otro usuario con una contraseña temporal.
+      description: |
+        Un `admin` asigna a otro usuario una contraseña temporal que cumple la
+        política de contraseñas (SPEC-006 RF-049). El sistema guarda el nuevo
+        hash Argon2id, revoca todas las sesiones activas del usuario afectado y
+        marca `must_change_password = true`: el usuario deberá cambiarla en su
+        próximo inicio de sesión y, hasta entonces, solo podrá cambiarla,
+        renovar o cerrar sesión (RF-049, RF-051, RF-052).
+
+        Si la contraseña temporal no cumple la política se rechaza con `422`
+        (`password_policy_violation`, RF-050) sin modificar contraseña ni
+        sesiones. Un `admin` no puede aplicar este mecanismo a su propia cuenta:
+        se rechaza con `409` (`self_password_reset_forbidden`, RF-053). Un
+        usuario no `admin` recibe `403` sin cambios (RF-054).
+
+        Con sesión de cookie exige `X-CSRF-Token` (RF-056, RF-057).
+      x-pending: true
+      x-spec: SPEC-006
+      x-requirements: [RF-001, RF-004, RF-017, RF-018, RF-032, RF-033, RF-049, RF-050, RF-051, RF-052, RF-053, RF-054, RF-056, RF-057, RF-066, RF-067, RF-068]
+      security:
+        - cookieAuth: []
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/UserId'
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminPasswordResetRequest'
+      responses:
+        '200':
+          description: |
+            Contraseña restablecida; todas las sesiones del usuario afectado
+            quedaron revocadas y su cambio de contraseña queda pendiente.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserRead'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/ForbiddenOperation'
+        '404':
+          $ref: '#/components/responses/UserNotFound'
+        '409':
+          description: |
+            El `admin` intentó restablecer su propia contraseña por este
+            mecanismo (`self_password_reset_forbidden`, RF-053). No se modifica
+            nada; debe usar `PUT /auth/password`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+              examples:
+                autoRestablecimiento:
+                  summary: Un admin intenta restablecer su propia contraseña
+                  value:
+                    type: "https://goflex.local/problems/self-password-reset-forbidden"
+                    title: "Operación rechazada"
+                    status: 409
+                    detail: "Un administrador debe cambiar su contraseña con la contraseña actual."
+                    instance: "/api/v1/users/1a2b3c4d-5e6f-4071-8293-a4b5c6d7e8f9/reset-password"
+                    code: self_password_reset_forbidden
+                    correlation_id: "3c4d5e6f-7081-4b92-8e6f-1a2b3c4d5e6f"
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /packages/lookup:
+    get:
+      tags: [classification]
+      operationId: lookupPackage
+      summary: Identificar un paquete por QR o por código de seguimiento.
+      description: |
+        Identifica un paquete existente con recepción registrada por el `id` de
+        su QR (`qr_id`, SPEC-002 RF-004) o por su `tracking_code` (RF-005) y
+        devuelve su ubicación vigente y el historial cronológico de
+        clasificación (RF-028). Debe indicarse exactamente uno de los dos
+        parámetros.
+
+        Si el identificador tiene formato inválido responde `422`
+        (`invalid_identifier`; RF-006). Si el identificador es válido pero no
+        corresponde a un paquete existente o el paquete no tiene recepción
+        registrada, responde `404` (`package_not_found`; RF-007, RF-030). Un
+        paquete en estado `received` informa `pending_classification: true` y
+        ubicación nula (RF-029).
+
+        Solo `operador` y `supervisor`; cualquier otro rol recibe `403` (RF-001,
+        RF-002, RF-003).
+      x-pending: true
+      x-spec: SPEC-002
+      x-requirements: [RF-001, RF-002, RF-003, RF-004, RF-005, RF-006, RF-007, RF-008, RF-026, RF-028, RF-029, RF-030]
+      security:
+        - cookieAuth: []
+        - bearerAuth: []
+      parameters:
+        - name: qr_id
+          in: query
+          required: false
+          description: Identificador del QR del paquete (`ml_id`).
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 128
+        - name: tracking_code
+          in: query
+          required: false
+          description: Código de seguimiento del paquete.
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 64
+      responses:
+        '200':
+          description: Ubicación vigente e historial cronológico del paquete.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PackageClassificationView'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/ForbiddenOperation'
+        '404':
+          $ref: '#/components/responses/PackageNotFound'
+        '422':
+          description: |
+            Identificador con formato inválido (`invalid_identifier`) o
+            parámetros de consulta inválidos (`validation_error`). No se
+            modifica ningún dato.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+              examples:
+                identificadorInvalido:
+                  summary: Identificador con formato inválido
+                  value:
+                    type: "https://goflex.local/problems/invalid-identifier"
+                    title: "Identificador inválido"
+                    status: 422
+                    detail: "El identificador indicado no tiene un formato válido."
+                    instance: "/api/v1/packages/lookup"
+                    code: invalid_identifier
+                    correlation_id: "4d5e6f70-8192-4c03-9f7a-2b3c4d5e6f70"
+                sinParametros:
+                  summary: No se indicó ni qr_id ni tracking_code
+                  value:
+                    type: "https://goflex.local/problems/validation-error"
+                    title: "Error de validación"
+                    status: 422
+                    detail: "Debe indicar exactamente uno de: qr_id, tracking_code."
+                    instance: "/api/v1/packages/lookup"
+                    code: validation_error
+                    correlation_id: "4d5e6f70-8192-4c03-9f7a-2b3c4d5e6f70"
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /packages/{package_id}/location:
+    get:
+      tags: [classification]
+      operationId: getPackageLocation
+      summary: Consultar la ubicación vigente y el historial de clasificación.
+      description: |
+        Devuelve la ubicación vigente del paquete (zona y rack) y el historial
+        cronológico de clasificaciones, reubicaciones y correcciones de código
+        postal, del más antiguo al más reciente (SPEC-002 RF-026, RF-028). Un
+        paquete `received` se informa pendiente de clasificación y sin ubicación
+        (RF-029).
+
+        Solo `operador` y `supervisor`; cualquier otro rol recibe `403`
+        (RF-001, RF-002, RF-003). Un paquete inexistente responde `404`
+        (`package_not_found`, RF-030).
+      x-pending: true
+      x-spec: SPEC-002
+      x-requirements: [RF-001, RF-002, RF-003, RF-026, RF-028, RF-029, RF-030]
+      security:
+        - cookieAuth: []
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/PackageId'
+      responses:
+        '200':
+          description: Ubicación vigente e historial cronológico del paquete.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PackageClassificationView'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/ForbiddenOperation'
+        '404':
+          $ref: '#/components/responses/PackageNotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /postal-codes/{postal_code}/zone-suggestion:
+    get:
+      tags: [classification]
+      operationId: suggestZoneForPostalCode
+      summary: Sugerir la zona logística para un código postal.
+      description: |
+        Si existe una regla activa que incluye el código postal y su zona está
+        activa, sugiere esa zona (SPEC-002 RF-011). Si no hay regla activa
+        aplicable o la zona de la regla está inactiva, responde
+        `suggested_zone: null` (RF-012); la sugerencia nunca asigna nada y el
+        operador siempre confirma la zona. Un código postal que no tiene
+        exactamente 4 dígitos numéricos responde `422` (`invalid_postal_code`,
+        RF-009).
+
+        Solo `operador` y `supervisor` (RF-001, RF-002).
+      x-pending: true
+      x-spec: SPEC-002
+      x-requirements: [RF-001, RF-002, RF-009, RF-011, RF-012, RF-037, RF-046, RF-047]
+      security:
+        - cookieAuth: []
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/PostalCodePath'
+      responses:
+        '200':
+          description: Sugerencia de zona o ausencia de sugerencia.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ZoneSuggestion'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/ForbiddenOperation'
+        '422':
+          description: Código postal con formato inválido (`invalid_postal_code`).
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+              examples:
+                postalInvalido:
+                  summary: Código postal inválido
+                  value:
+                    type: "https://goflex.local/problems/invalid-postal-code"
+                    title: "Código postal inválido"
+                    status: 422
+                    detail: "El código postal debe tener exactamente 4 dígitos numéricos."
+                    instance: "/api/v1/postal-codes/12a4/zone-suggestion"
+                    code: invalid_postal_code
+                    correlation_id: "5e6f7081-9203-4d14-8a8b-3c4d5e6f7081"
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /packages/{package_id}/classification:
+    post:
+      tags: [classification]
+      operationId: classifyPackage
+      summary: Clasificar un paquete recibido y asignarle ubicación.
+      description: |
+        Confirma el código postal, la zona elegida y un rack activo de esa zona
+        para un paquete en estado `received`, registra la ubicación vigente y
+        pasa el paquete a `classified` (SPEC-002 RF-017, RF-018). La zona debe
+        estar activa y el rack debe existir, estar activo y pertenecer a la zona
+        (RF-015, RF-016, RF-037); el código postal debe tener 4 dígitos (RF-009).
+
+        La zona sugerida se recalcula a partir del código postal: si había una
+        zona sugerida activa y la elegida difiere, se registra `override = true`
+        con motivo opcional (RF-013, RF-014); si no hay sugerencia se registra
+        `suggested_zone = null`, `override = false` con motivo opcional
+        (RF-040). Cada fila del historial se atribuye al usuario autenticado con
+        la fecha y hora del servidor (RF-025, RF-023, RF-024).
+
+        Si el paquete ya está `classified` con el mismo código postal, zona y
+        rack, no se registra historial ni se incrementa la versión y se responde
+        `changed: false` (RF-019). Si el estado no es `received` o la versión
+        esperada no coincide, responde `409` sin escribir (RF-021, RF-031);
+        dos operadores simultáneos: solo uno aplica y el otro recibe `409`
+        (`version_conflict`, RF-032). Si no hay zona o rack activo disponible
+        responde `409` (`catalog_not_configured`, RF-039).
+
+        Solo `operador` y `supervisor` (RF-001, RF-002). Con sesión de cookie
+        exige `X-CSRF-Token` (SPEC-006 RF-056, RF-057).
+      x-pending: true
+      x-spec: SPEC-002
+      x-requirements: [RF-001, RF-002, RF-009, RF-010, RF-011, RF-012, RF-013, RF-014, RF-015, RF-016, RF-017, RF-018, RF-019, RF-021, RF-023, RF-024, RF-025, RF-026, RF-027, RF-031, RF-032, RF-037, RF-039, RF-040]
+      security:
+        - cookieAuth: []
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/PackageId'
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LocationAssignmentRequest'
+      responses:
+        '200':
+          description: Resultado de la clasificación o confirmación de ubicación ya vigente.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ClassificationResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/ForbiddenOperation'
+        '404':
+          $ref: '#/components/responses/PackageNotFound'
+        '409':
+          description: |
+            Estado del paquete no apto para clasificar
+            (`invalid_package_state`), versión desactualizada o conflicto
+            concurrente (`version_conflict`) o catálogo sin zona/rack activo
+            disponible (`catalog_not_configured`). No se modifica nada.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+              examples:
+                estadoInvalido:
+                  summary: El paquete ya no está en estado received
+                  value:
+                    type: "https://goflex.local/problems/invalid-package-state"
+                    title: "Estado del paquete no válido"
+                    status: 409
+                    detail: "El paquete no se encuentra en un estado que permita la operación solicitada."
+                    instance: "/api/v1/packages/3f2a1b4c-5d6e-4f70-8a91-b2c3d4e5f607/classification"
+                    code: invalid_package_state
+                    correlation_id: "6f708192-0314-4e25-9b9c-4d5e6f708192"
+                conflictoVersion:
+                  summary: Otro operador modificó el paquete antes de confirmar
+                  value:
+                    type: "https://goflex.local/problems/version-conflict"
+                    title: "Conflicto de versión"
+                    status: 409
+                    detail: "El paquete cambió desde que se cargó. Recargue los datos e intente de nuevo."
+                    instance: "/api/v1/packages/3f2a1b4c-5d6e-4f70-8a91-b2c3d4e5f607/classification"
+                    code: version_conflict
+                    correlation_id: "6f708192-0314-4e25-9b9c-4d5e6f708192"
+                catalogoSinConfigurar:
+                  summary: No hay zona o rack activo disponible
+                  value:
+                    type: "https://goflex.local/problems/catalog-not-configured"
+                    title: "Catálogo del depósito sin configurar"
+                    status: 409
+                    detail: "No existe una zona y un rack activos disponibles para asignar."
+                    instance: "/api/v1/packages/3f2a1b4c-5d6e-4f70-8a91-b2c3d4e5f607/classification"
+                    code: catalog_not_configured
+                    correlation_id: "6f708192-0314-4e25-9b9c-4d5e6f708192"
+        '422':
+          description: |
+            Código postal con formato inválido (`invalid_postal_code`), zona
+            inexistente o inactiva (`invalid_zone`) o rack inexistente, inactivo
+            o de otra zona (`invalid_rack`). No se modifica el paquete.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+              examples:
+                rackInvalido:
+                  summary: Rack inexistente, inactivo o de otra zona
+                  value:
+                    type: "https://goflex.local/problems/invalid-rack"
+                    title: "Rack inválido"
+                    status: 422
+                    detail: "El rack indicado no existe, está inactivo o no pertenece a la zona elegida."
+                    instance: "/api/v1/packages/3f2a1b4c-5d6e-4f70-8a91-b2c3d4e5f607/classification"
+                    code: invalid_rack
+                    correlation_id: "70819203-1425-4f36-8c0d-5e6f70819203"
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /packages/{package_id}/relocation:
+    post:
+      tags: [classification]
+      operationId: relocatePackage
+      summary: Reubicar un paquete clasificado o corregir su código postal.
+      description: |
+        Registra una nueva ubicación para un paquete en estado `classified` con
+        la zona y el rack confirmados, o corrige su código postal (SPEC-002
+        RF-020, RF-022, RF-048). El código postal y la zona se recalculan y
+        reconfirman: la zona debe estar activa y el rack debe existir, estar
+        activo y pertenecer a la zona elegida (RF-015, RF-016, RF-037).
+
+        Cada reubicación o corrección agrega un registro inmutable al historial
+        con código postal anterior y nuevo, zona y rack anteriores y nuevos, zona
+        sugerida, marca de override y motivo opcional (RF-023, RF-024, RF-025).
+        Si el código postal cambia y la zona o el rack no, igualmente se agrega
+        un registro nuevo (RF-048). Si el código postal, la zona y el rack
+        coinciden exactamente con los vigentes, se informa `changed: false` y no
+        se agrega historial ni se incrementa la versión (RF-019).
+
+        Si el paquete no está `classified` o la versión esperada no coincide,
+        responde `409` sin escribir (RF-021, RF-031). Dos operadores simultáneos:
+        solo uno aplica y el otro recibe `409` (`version_conflict`, RF-032).
+
+        Solo `operador` y `supervisor` (RF-001, RF-002). Con sesión de cookie
+        exige `X-CSRF-Token` (SPEC-006 RF-056, RF-057).
+      x-pending: true
+      x-spec: SPEC-002
+      x-requirements: [RF-001, RF-002, RF-009, RF-010, RF-011, RF-012, RF-013, RF-014, RF-015, RF-016, RF-019, RF-020, RF-021, RF-022, RF-023, RF-024, RF-025, RF-026, RF-027, RF-031, RF-032, RF-037, RF-040, RF-048]
+      security:
+        - cookieAuth: []
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/PackageId'
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LocationAssignmentRequest'
+      responses:
+        '200':
+          description: Resultado de la reubicación o corrección de código postal.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ClassificationResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/ForbiddenOperation'
+        '404':
+          $ref: '#/components/responses/PackageNotFound'
+        '409':
+          description: |
+            El paquete no está `classified` (`invalid_package_state`), la
+            versión esperada no coincide o hubo concurrencia
+            (`version_conflict`). No se modifica nada.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+              examples:
+                estadoInvalido:
+                  summary: El paquete no está clasificado
+                  value:
+                    type: "https://goflex.local/problems/invalid-package-state"
+                    title: "Estado del paquete no válido"
+                    status: 409
+                    detail: "El paquete no se encuentra en un estado que permita la operación solicitada."
+                    instance: "/api/v1/packages/3f2a1b4c-5d6e-4f70-8a91-b2c3d4e5f607/relocation"
+                    code: invalid_package_state
+                    correlation_id: "81920314-2536-4074-9d1e-6f7081920314"
+                conflictoVersion:
+                  summary: Otro operador modificó el paquete antes de confirmar
+                  value:
+                    type: "https://goflex.local/problems/version-conflict"
+                    title: "Conflicto de versión"
+                    status: 409
+                    detail: "El paquete cambió desde que se cargó. Recargue los datos e intente de nuevo."
+                    instance: "/api/v1/packages/3f2a1b4c-5d6e-4f70-8a91-b2c3d4e5f607/relocation"
+                    code: version_conflict
+                    correlation_id: "81920314-2536-4074-9d1e-6f7081920314"
+        '422':
+          description: |
+            Código postal, zona o rack inválidos (`invalid_postal_code`,
+            `invalid_zone`, `invalid_rack`). No se modifica el paquete.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+              examples:
+                postalInvalido:
+                  summary: Código postal inválido
+                  value:
+                    type: "https://goflex.local/problems/invalid-postal-code"
+                    title: "Código postal inválido"
+                    status: 422
+                    detail: "El código postal debe tener exactamente 4 dígitos numéricos."
+                    instance: "/api/v1/packages/3f2a1b4c-5d6e-4f70-8a91-b2c3d4e5f607/relocation"
+                    code: invalid_postal_code
+                    correlation_id: "81920314-2536-4074-9d1e-6f7081920314"
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /zones:
+    get:
+      tags: [warehouse-catalog]
+      operationId: listZones
+      summary: Listar zonas logísticas.
+      description: |
+        Consulta paginada de zonas del catálogo (SPEC-002 RF-033). Lectura
+        permitida a `operador` y `supervisor` para elegir la zona al clasificar
+        (RF-013, RF-037, RF-039). Devuelve estados y auditoría de cada zona.
+      x-pending: true
+      x-spec: SPEC-002
+      x-requirements: [RF-001, RF-002, RF-013, RF-033, RF-037, RF-039, RF-041, RF-046, RF-047]
+      security:
+        - cookieAuth: []
+        - bearerAuth: []
+      parameters:
+        - name: is_active
+          in: query
+          required: false
+          description: Filtra por zonas activas o inactivas.
+          schema:
+            type: boolean
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: Página de zonas.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ZonePage'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/ForbiddenOperation'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+    post:
+      tags: [warehouse-catalog]
+      operationId: createZone
+      summary: Crear una zona logística.
+      description: |
+        Un `supervisor` crea una zona activa con nombre no vacío único sin
+        distinguir mayúsculas ni espacios exteriores (SPEC-002 RF-033, RF-025).
+        El alta queda atribuida al usuario autenticado y a la fecha y hora del
+        servidor. Un nombre duplicado responde `409` (`duplicate_zone_name`).
+        Con sesión de cookie exige `X-CSRF-Token` (SPEC-006 RF-056, RF-057).
+      x-pending: true
+      x-spec: SPEC-002
+      x-requirements: [RF-001, RF-002, RF-025, RF-033]
+      security:
+        - cookieAuth: []
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ZoneCreateRequest'
+      responses:
+        '201':
+          description: Zona creada.
+          headers:
+            Location:
+              description: URI de la zona creada.
+              schema:
+                type: string
+                format: uri-reference
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ZoneRead'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/ForbiddenOperation'
+        '409':
+          description: |
+            Ya existe una zona con el mismo nombre normalizado
+            (`duplicate_zone_name`). No se crea la zona.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+              examples:
+                nombreDuplicado:
+                  summary: Nombre de zona duplicado
+                  value:
+                    type: "https://goflex.local/problems/duplicate-zone-name"
+                    title: "Zona duplicada"
+                    status: 409
+                    detail: "Ya existe una zona con ese nombre."
+                    instance: "/api/v1/zones"
+                    code: duplicate_zone_name
+                    correlation_id: "92031425-3647-4185-8e2f-708192031425"
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /zones/{zone_id}:
+    patch:
+      tags: [warehouse-catalog]
+      operationId: updateZone
+      summary: Editar el nombre de una zona logística.
+      description: |
+        Un `supervisor` cambia el nombre de una zona existente (SPEC-002
+        RF-033, RF-025). Un nombre duplicado normalizado responde `409`
+        (`duplicate_zone_name`). Con sesión de cookie exige `X-CSRF-Token`
+        (SPEC-006 RF-056, RF-057).
+      x-pending: true
+      x-spec: SPEC-002
+      x-requirements: [RF-001, RF-002, RF-025, RF-033]
+      security:
+        - cookieAuth: []
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/ZoneId'
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ZoneUpdateRequest'
+      responses:
+        '200':
+          description: Zona actualizada.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ZoneRead'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/ForbiddenOperation'
+        '404':
+          $ref: '#/components/responses/ZoneNotFound'
+        '409':
+          description: Ya existe otra zona con el nombre normalizado (`duplicate_zone_name`).
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /zones/{zone_id}/deactivate:
+    post:
+      tags: [warehouse-catalog]
+      operationId: deactivateZone
+      summary: Desactivar una zona logística.
+      description: |
+        Un `supervisor` desactiva una zona (SPEC-002 RF-033, RF-046). La
+        desactivación conserva la ubicación vigente y el historial de los
+        paquetes ya clasificados (RF-038) y deja de ofrecer los racks y reglas
+        de la zona para nuevas operaciones y sugerencias sin modificar su propio
+        estado (RF-046). No hay borrado físico. Con sesión de cookie exige
+        `X-CSRF-Token` (SPEC-006 RF-056, RF-057).
+      x-pending: true
+      x-spec: SPEC-002
+      x-requirements: [RF-001, RF-002, RF-025, RF-033, RF-038, RF-046]
+      security:
+        - cookieAuth: []
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/ZoneId'
+        - $ref: '#/components/parameters/CsrfToken'
+      responses:
+        '200':
+          description: Zona desactivada.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ZoneRead'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/ForbiddenOperation'
+        '404':
+          $ref: '#/components/responses/ZoneNotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /zones/{zone_id}/activate:
+    post:
+      tags: [warehouse-catalog]
+      operationId: activateZone
+      summary: Reactivar una zona logística.
+      description: |
+        Un `supervisor` reactiva una zona previamente desactivada (SPEC-002
+        RF-041). Al quedar activa, sus racks y reglas que estén activos vuelven
+        a ofrecerse para clasificaciones, reubicaciones y sugerencias (RF-047).
+        Con sesión de cookie exige `X-CSRF-Token` (SPEC-006 RF-056, RF-057).
+      x-pending: true
+      x-spec: SPEC-002
+      x-requirements: [RF-001, RF-002, RF-025, RF-041, RF-047]
+      security:
+        - cookieAuth: []
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/ZoneId'
+        - $ref: '#/components/parameters/CsrfToken'
+      responses:
+        '200':
+          description: Zona reactivada.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ZoneRead'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/ForbiddenOperation'
+        '404':
+          $ref: '#/components/responses/ZoneNotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /racks:
+    get:
+      tags: [warehouse-catalog]
+      operationId: listRacks
+      summary: Listar racks del catálogo.
+      description: |
+        Consulta paginada de racks, opcionalmente filtrada por `zone_id` y
+        estado (SPEC-002 RF-034). Lectura permitida a `operador` y `supervisor`
+        para elegir el rack de la zona al clasificar (RF-015, RF-039). Un rack
+        solo puede asignarse si está activo y su zona está activa (RF-037).
+      x-pending: true
+      x-spec: SPEC-002
+      x-requirements: [RF-001, RF-002, RF-015, RF-034, RF-037, RF-039, RF-042, RF-046, RF-047]
+      security:
+        - cookieAuth: []
+        - bearerAuth: []
+      parameters:
+        - name: zone_id
+          in: query
+          required: false
+          description: Filtra por zona del rack.
+          schema:
+            type: string
+            format: uuid
+        - name: is_active
+          in: query
+          required: false
+          description: Filtra por estado activo del rack.
+          schema:
+            type: boolean
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: Página de racks.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RackPage'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/ForbiddenOperation'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+    post:
+      tags: [warehouse-catalog]
+      operationId: createRack
+      summary: Crear un rack asociado a una zona.
+      description: |
+        Un `supervisor` crea un rack activo dentro de una zona existente
+        (SPEC-002 RF-034, RF-025). El código del rack es único dentro de su
+        zona sin distinguir mayúsculas ni espacios exteriores; un duplicado
+        responde `409` (`duplicate_rack_code`). Una zona inexistente responde
+        `422` (`invalid_zone`). La zona del rack no es editable después del
+        alta para preservar la integridad de las ubicaciones. Con sesión de
+        cookie exige `X-CSRF-Token` (SPEC-006 RF-056, RF-057).
+      x-pending: true
+      x-spec: SPEC-002
+      x-requirements: [RF-001, RF-002, RF-025, RF-034]
+      security:
+        - cookieAuth: []
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RackCreateRequest'
+      responses:
+        '201':
+          description: Rack creado.
+          headers:
+            Location:
+              description: URI del rack creado.
+              schema:
+                type: string
+                format: uri-reference
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RackRead'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/ForbiddenOperation'
+        '409':
+          description: El código ya existe en la zona (`duplicate_rack_code`).
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+              examples:
+                codigoDuplicado:
+                  summary: Código de rack duplicado en la zona
+                  value:
+                    type: "https://goflex.local/problems/duplicate-rack-code"
+                    title: "Rack duplicado"
+                    status: 409
+                    detail: "Ya existe un rack con ese código en la zona indicada."
+                    instance: "/api/v1/racks"
+                    code: duplicate_rack_code
+                    correlation_id: "03142536-4758-4296-9f30-819203142536"
+        '422':
+          description: Zona inexistente (`invalid_zone`) o cuerpo inválido (`validation_error`).
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+              examples:
+                zonaInvalida:
+                  summary: La zona indicada no existe
+                  value:
+                    type: "https://goflex.local/problems/invalid-zone"
+                    title: "Zona inválida"
+                    status: 422
+                    detail: "La zona indicada no existe."
+                    instance: "/api/v1/racks"
+                    code: invalid_zone
+                    correlation_id: "03142536-4758-4296-9f30-819203142536"
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /racks/{rack_id}:
+    patch:
+      tags: [warehouse-catalog]
+      operationId: updateRack
+      summary: Editar el código de un rack.
+      description: |
+        Un `supervisor` cambia el código de un rack existente (SPEC-002 RF-034,
+        RF-025). El código es único dentro de su zona (`duplicate_rack_code`,
+        409). La zona del rack no se modifica. Con sesión de cookie exige
+        `X-CSRF-Token` (SPEC-006 RF-056, RF-057).
+      x-pending: true
+      x-spec: SPEC-002
+      x-requirements: [RF-001, RF-002, RF-025, RF-034]
+      security:
+        - cookieAuth: []
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/RackId'
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RackUpdateRequest'
+      responses:
+        '200':
+          description: Rack actualizado.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RackRead'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/ForbiddenOperation'
+        '404':
+          $ref: '#/components/responses/RackNotFound'
+        '409':
+          description: El código ya existe en la zona (`duplicate_rack_code`).
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /racks/{rack_id}/deactivate:
+    post:
+      tags: [warehouse-catalog]
+      operationId: deactivateRack
+      summary: Desactivar un rack.
+      description: |
+        Un `supervisor` desactiva un rack (SPEC-002 RF-034). Los paquetes ya
+        clasificados en el rack conservan su ubicación vigente y su historial
+        (RF-038); el rack deja de ofrecerse para nuevas asignaciones (RF-037).
+        No hay borrado físico. Con sesión de cookie exige `X-CSRF-Token`
+        (SPEC-006 RF-056, RF-057).
+      x-pending: true
+      x-spec: SPEC-002
+      x-requirements: [RF-001, RF-002, RF-025, RF-034, RF-037, RF-038]
+      security:
+        - cookieAuth: []
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/RackId'
+        - $ref: '#/components/parameters/CsrfToken'
+      responses:
+        '200':
+          description: Rack desactivado.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RackRead'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/ForbiddenOperation'
+        '404':
+          $ref: '#/components/responses/RackNotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /racks/{rack_id}/activate:
+    post:
+      tags: [warehouse-catalog]
+      operationId: activateRack
+      summary: Reactivar un rack.
+      description: |
+        Un `supervisor` reactiva un rack previamente desactivado (SPEC-002
+        RF-042). La zona del rack debe estar activa; si está inactiva la
+        reactivación se rechaza con `409` (`zone_inactive`, RF-043) sin cambiar
+        el rack. Con sesión de cookie exige `X-CSRF-Token` (SPEC-006 RF-056,
+        RF-057).
+      x-pending: true
+      x-spec: SPEC-002
+      x-requirements: [RF-001, RF-002, RF-025, RF-042, RF-043]
+      security:
+        - cookieAuth: []
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/RackId'
+        - $ref: '#/components/parameters/CsrfToken'
+      responses:
+        '200':
+          description: Rack reactivado.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RackRead'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/ForbiddenOperation'
+        '404':
+          $ref: '#/components/responses/RackNotFound'
+        '409':
+          description: |
+            La zona del rack está inactiva (`zone_inactive`, RF-043). El rack no
+            cambia de estado.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+              examples:
+                zonaInactiva:
+                  summary: La zona del rack está inactiva
+                  value:
+                    type: "https://goflex.local/problems/zone-inactive"
+                    title: "Zona inactiva"
+                    status: 409
+                    detail: "No se puede reactivar un rack cuya zona está inactiva."
+                    instance: "/api/v1/racks/f6071829-3a4b-4c5d-8e6f-708192030405/activate"
+                    code: zone_inactive
+                    correlation_id: "14253647-5869-43a7-8031-920314253647"
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /postal-code-rules:
+    get:
+      tags: [warehouse-catalog]
+      operationId: listPostalCodeRules
+      summary: Listar reglas de rangos de códigos postales.
+      description: |
+        Consulta paginada de reglas que asocian un rango inclusivo de códigos
+        postales con una zona (SPEC-002 RF-035). Lectura exclusiva del
+        `supervisor`; otros roles reciben `403` (denegación por defecto,
+        SPEC-006).
+      x-pending: true
+      x-spec: SPEC-002
+      x-requirements: [RF-001, RF-002, RF-035, RF-044]
+      security:
+        - cookieAuth: []
+        - bearerAuth: []
+      parameters:
+        - name: zone_id
+          in: query
+          required: false
+          description: Filtra por zona de la regla.
+          schema:
+            type: string
+            format: uuid
+        - name: is_active
+          in: query
+          required: false
+          description: Filtra por estado activo de la regla.
+          schema:
+            type: boolean
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: Página de reglas.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PostalCodeRulePage'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/ForbiddenOperation'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+    post:
+      tags: [warehouse-catalog]
+      operationId: createPostalCodeRule
+      summary: Crear una regla de rango de códigos postales.
+      description: |
+        Un `supervisor` define una regla activa que asocia un rango inclusivo de
+        códigos postales de 4 dígitos con una zona existente (SPEC-002 RF-035,
+        RF-025). El rango invertido (`postal_code_from > postal_code_to`) o con
+        formato inválido se rechaza con `422` (`postal_code_range_invalid`,
+        `invalid_postal_code`, `invalid_zone`). Si el rango se solapa con otra
+        regla activa se rechaza con `409` (`postal_code_range_overlap`, RF-036)
+        sin cambios. La regla solo sugiere la zona; nunca asigna. Con sesión de
+        cookie exige `X-CSRF-Token` (SPEC-006 RF-056, RF-057).
+      x-pending: true
+      x-spec: SPEC-002
+      x-requirements: [RF-001, RF-002, RF-025, RF-035, RF-036]
+      security:
+        - cookieAuth: []
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PostalCodeRuleCreateRequest'
+      responses:
+        '201':
+          description: Regla creada.
+          headers:
+            Location:
+              description: URI de la regla creada.
+              schema:
+                type: string
+                format: uri-reference
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PostalCodeRuleRead'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/ForbiddenOperation'
+        '409':
+          description: |
+            El rango se solapa con otra regla activa
+            (`postal_code_range_overlap`, RF-036). No se crea la regla.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+              examples:
+                solapamiento:
+                  summary: Rango solapado con una regla activa
+                  value:
+                    type: "https://goflex.local/problems/postal-code-range-overlap"
+                    title: "Rango de códigos postales solapado"
+                    status: 409
+                    detail: "El rango indicado se solapa con otra regla activa."
+                    instance: "/api/v1/postal-code-rules"
+                    code: postal_code_range_overlap
+                    correlation_id: "25364758-697a-44b8-9142-031425364758"
+        '422':
+          description: |
+            Rango invertido (`postal_code_range_invalid`), código postal con
+            formato inválido (`invalid_postal_code`) o zona inexistente
+            (`invalid_zone`). No se crea la regla.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+              examples:
+                rangoInvertido:
+                  summary: Desde es mayor que hasta
+                  value:
+                    type: "https://goflex.local/problems/postal-code-range-invalid"
+                    title: "Rango de códigos postales inválido"
+                    status: 422
+                    detail: "El código postal inicial no puede ser mayor que el final."
+                    instance: "/api/v1/postal-code-rules"
+                    code: postal_code_range_invalid
+                    correlation_id: "25364758-697a-44b8-9142-031425364758"
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /postal-code-rules/{rule_id}:
+    patch:
+      tags: [warehouse-catalog]
+      operationId: updatePostalCodeRule
+      summary: Modificar una regla de rango de códigos postales.
+      description: |
+        Un `supervisor` modifica la zona o el rango de una regla (SPEC-002
+        RF-035, RF-025). Se validan formato de 4 dígitos y orden del rango; si
+        la regla está activa, el rango resultante no puede solaparse con otra
+        regla activa (`409`, `postal_code_range_overlap`, RF-036). Con sesión
+        de cookie exige `X-CSRF-Token` (SPEC-006 RF-056, RF-057).
+      x-pending: true
+      x-spec: SPEC-002
+      x-requirements: [RF-001, RF-002, RF-025, RF-035, RF-036]
+      security:
+        - cookieAuth: []
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/PostalCodeRuleId'
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PostalCodeRuleUpdateRequest'
+      responses:
+        '200':
+          description: Regla actualizada.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PostalCodeRuleRead'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/ForbiddenOperation'
+        '404':
+          $ref: '#/components/responses/RuleNotFound'
+        '409':
+          description: El rango se solapa con otra regla activa (`postal_code_range_overlap`).
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '422':
+          description: |
+            Rango invertido o inválido (`postal_code_range_invalid`,
+            `invalid_postal_code`) o zona inexistente (`invalid_zone`).
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /postal-code-rules/{rule_id}/deactivate:
+    post:
+      tags: [warehouse-catalog]
+      operationId: deactivatePostalCodeRule
+      summary: Desactivar una regla de códigos postales.
+      description: |
+        Un `supervisor` desactiva una regla; deja de sugerir su zona (SPEC-002
+        RF-035). No hay borrado físico. Con sesión de cookie exige
+        `X-CSRF-Token` (SPEC-006 RF-056, RF-057).
+      x-pending: true
+      x-spec: SPEC-002
+      x-requirements: [RF-001, RF-002, RF-025, RF-035]
+      security:
+        - cookieAuth: []
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/PostalCodeRuleId'
+        - $ref: '#/components/parameters/CsrfToken'
+      responses:
+        '200':
+          description: Regla desactivada.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PostalCodeRuleRead'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/ForbiddenOperation'
+        '404':
+          $ref: '#/components/responses/RuleNotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /postal-code-rules/{rule_id}/activate:
+    post:
+      tags: [warehouse-catalog]
+      operationId: activatePostalCodeRule
+      summary: Reactivar una regla de códigos postales.
+      description: |
+        Un `supervisor` reactiva una regla previamente desactivada (SPEC-002
+        RF-044). Si el rango se solapa con otra regla activa se rechaza con
+        `409` (`postal_code_range_overlap`, RF-045) sin modificar la regla. Con
+        sesión de cookie exige `X-CSRF-Token` (SPEC-006 RF-056, RF-057).
+      x-pending: true
+      x-spec: SPEC-002
+      x-requirements: [RF-001, RF-002, RF-025, RF-044, RF-045]
+      security:
+        - cookieAuth: []
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/PostalCodeRuleId'
+        - $ref: '#/components/parameters/CsrfToken'
+      responses:
+        '200':
+          description: Regla reactivada.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PostalCodeRuleRead'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/ForbiddenOperation'
+        '404':
+          $ref: '#/components/responses/RuleNotFound'
+        '409':
+          description: |
+            El rango se solapa con otra regla activa
+            (`postal_code_range_overlap`, RF-045). La regla no cambia de estado.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+              examples:
+                solapamiento:
+                  summary: Rango solapado con otra regla activa
+                  value:
+                    type: "https://goflex.local/problems/postal-code-range-overlap"
+                    title: "Rango de códigos postales solapado"
+                    status: 409
+                    detail: "El rango indicado se solapa con otra regla activa."
+                    instance: "/api/v1/postal-code-rules/f6071829-3a4b-4c5d-8e6f-708192030405/activate"
+                    code: postal_code_range_overlap
+                    correlation_id: "36475869-7a8b-45c9-8253-142536475869"
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
 components:
   securitySchemes:
     bearerAuth:
@@ -620,10 +2536,23 @@ components:
       scheme: bearer
       bearerFormat: JWT
       description: |
-        JWT de acceso de vida corta emitido por el módulo de acceso (SPEC-006,
-        fuera del alcance de SPEC-001). Se espera el header
-        `Authorization: Bearer <token>`. No se definen endpoints de login ni
-        refresh en este contrato.
+        Access token JWT de vida corta (≤ 15 minutos) emitido por los endpoints
+        de inicio de sesión y renovación de canal Android (SPEC-006). Se envía en
+        el header `Authorization: Bearer <token>`. En `local`/`dev` se acepta
+        además el token simple `GOFLEX_DEV_ACCESS_TOKEN` como excepción
+        documentada (SPEC-006 RF-062 a RF-065); se rechaza en `staging` y
+        producción.
+    cookieAuth:
+      type: apiKey
+      in: cookie
+      name: goflex_access
+      description: |
+        Sesión del portal web (SPEC-006): access JWT en la cookie
+        `goflex_access` y refresh token en `goflex_refresh`, ambas `HttpOnly`,
+        `Secure` y `SameSite=Strict` (RF-055). Toda operación que modifique
+        estado con sesión de cookie exige el header `X-CSRF-Token`
+        (RF-056, RF-057). El refresh token solo lo usan los endpoints de
+        login, renovación y cierre de sesión web.
 
   parameters:
     Page:
@@ -653,6 +2582,60 @@ components:
       schema:
         type: string
         format: uuid
+    UserId:
+      name: user_id
+      in: path
+      required: true
+      description: Identificador interno del usuario.
+      schema:
+        type: string
+        format: uuid
+    ZoneId:
+      name: zone_id
+      in: path
+      required: true
+      description: Identificador interno de la zona logística.
+      schema:
+        type: string
+        format: uuid
+    RackId:
+      name: rack_id
+      in: path
+      required: true
+      description: Identificador interno del rack.
+      schema:
+        type: string
+        format: uuid
+    PostalCodeRuleId:
+      name: rule_id
+      in: path
+      required: true
+      description: Identificador interno de la regla de rango de códigos postales.
+      schema:
+        type: string
+        format: uuid
+    PostalCodePath:
+      name: postal_code
+      in: path
+      required: true
+      description: Código postal de destino de 4 dígitos numéricos; conserva ceros a la izquierda.
+      schema:
+        type: string
+        pattern: '^[0-9]{4}$'
+    CsrfToken:
+      name: X-CSRF-Token
+      in: header
+      required: false
+      description: |
+        Token CSRF de la sesión web (SPEC-006 RF-056, RF-057). Obligatorio en
+        toda operación que modifique estado iniciada con sesión de cookie; no se
+        requiere cuando la operación se autentica con Bearer (app Android). Su
+        ausencia o discordancia se rechaza con `403` (`csrf_invalid`) sin
+        modificar datos.
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 256
 
   responses:
     Unauthorized:
@@ -726,6 +2709,184 @@ components:
                 instance: "/api/v1/receptions/scan"
                 code: internal_error
                 correlation_id: "4c5d6e7f-8091-42a3-b4c5-d6e7f8091a2b"
+    ForbiddenOperation:
+      description: |
+        El usuario autenticado no tiene permiso para la operación
+        (`forbidden`, SPEC-006 RF-032) o la sesión de cookie no presentó un
+        token CSRF válido (`csrf_invalid`, RF-057). No se modifica ningún dato.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          examples:
+            sinPermiso:
+              summary: Rol sin permiso para la operación
+              value:
+                type: "https://goflex.local/problems/forbidden"
+                title: "Acceso denegado"
+                status: 403
+                detail: "El usuario no tiene permiso para realizar esta operación."
+                instance: "/api/v1/users"
+                code: forbidden
+                correlation_id: "2a3b4c5d-6e7f-4081-92a3-b4c5d6e7f809"
+            csrfInvalido:
+              summary: Token CSRF ausente o inválido
+              value:
+                type: "https://goflex.local/problems/csrf-invalid"
+                title: "Token CSRF inválido"
+                status: 403
+                detail: "La operación requiere un token CSRF válido para la sesión actual."
+                instance: "/api/v1/packages/3f2a1b4c-5d6e-4f70-8a91-b2c3d4e5f607/classification"
+                code: csrf_invalid
+                correlation_id: "2a3b4c5d-6e7f-4081-92a3-b4c5d6e7f809"
+    InvalidCredentials:
+      description: |
+        Credenciales inválidas, cuenta inactiva o cuenta bloqueada. El mensaje
+        es genérico y no revela si el usuario existe (SPEC-006 RF-005, RF-006,
+        RF-024). No se crea sesión.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          examples:
+            credencialesInvalidas:
+              summary: Usuario o contraseña incorrectos
+              value:
+                type: "https://goflex.local/problems/invalid-credentials"
+                title: "Credenciales inválidas"
+                status: 401
+                detail: "Usuario o contraseña incorrectos."
+                instance: "/api/v1/auth/web/login"
+                code: invalid_credentials
+                correlation_id: "5a6b7c8d-9e0f-4a1b-8c2d-3e4f5a6b7c8d"
+    InvalidRefreshToken:
+      description: |
+        Refresh token desconocido, vencido, revocado o ya utilizado. Si el token
+        ya fue utilizado se revoca además la sesión a la que pertenece
+        (SPEC-006 RF-011, RF-012). No se emite una nueva sesión.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          examples:
+            refreshInvalido:
+              summary: Refresh token inválido o reutilizado
+              value:
+                type: "https://goflex.local/problems/refresh-token-invalid"
+                title: "Sesión no renovable"
+                status: 401
+                detail: "La sesión no puede renovarse. Inicie sesión de nuevo."
+                instance: "/api/v1/auth/android/refresh"
+                code: refresh_token_invalid
+                correlation_id: "6b7c8d9e-0f1a-4b2c-9d3e-4f5a6b7c8d9e"
+    TooManyRequests:
+      description: |
+        Se excedió el límite de 30 intentos de inicio de sesión por minuto por
+        dirección IP (SPEC-006 NFR). El intento se rechaza temporalmente sin
+        afectar a otros usuarios.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          examples:
+            limiteTasa:
+              summary: Demasiados intentos de inicio de sesión
+              value:
+                type: "https://goflex.local/problems/rate-limited"
+                title: "Demasiados intentos"
+                status: 429
+                detail: "Se excedió el límite de intentos. Intente nuevamente más tarde."
+                instance: "/api/v1/auth/web/login"
+                code: rate_limited
+                correlation_id: "7c8d9e0f-1a2b-4c3d-8e4f-5a6b7c8d9e0f"
+    UserNotFound:
+      description: No existe un usuario con el identificador indicado.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          examples:
+            noEncontrado:
+              summary: Usuario inexistente
+              value:
+                type: "https://goflex.local/problems/user-not-found"
+                title: "Usuario no encontrado"
+                status: 404
+                detail: "No existe un usuario con el identificador indicado."
+                instance: "/api/v1/users/1a2b3c4d-5e6f-4071-8293-a4b5c6d7e8f9"
+                code: user_not_found
+                correlation_id: "8d9e0f1a-2b3c-4d4e-9f5a-6b7c8d9e0f1a"
+    PackageNotFound:
+      description: |
+        No existe un paquete con el identificador indicado o el paquete no
+        tiene recepción registrada (SPEC-002 RF-007, RF-030). No se devuelven
+        datos de otro paquete.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          examples:
+            noEncontrado:
+              summary: Paquete inexistente o sin recepción
+              value:
+                type: "https://goflex.local/problems/package-not-found"
+                title: "Paquete no encontrado"
+                status: 404
+                detail: "No existe un paquete con recepción registrada para el identificador indicado."
+                instance: "/api/v1/packages/3f2a1b4c-5d6e-4f70-8a91-b2c3d4e5f607/location"
+                code: package_not_found
+                correlation_id: "9e0f1a2b-3c4d-4e5f-8a6b-7c8d9e0f1a2b"
+    ZoneNotFound:
+      description: No existe una zona con el identificador indicado.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          examples:
+            noEncontrada:
+              summary: Zona inexistente
+              value:
+                type: "https://goflex.local/problems/zone-not-found"
+                title: "Zona no encontrada"
+                status: 404
+                detail: "No existe una zona con el identificador indicado."
+                instance: "/api/v1/zones/3f2a1b4c-5d6e-4f70-8a91-b2c3d4e5f607"
+                code: zone_not_found
+                correlation_id: "0f1a2b3c-4d5e-4f6a-9b7c-8d9e0f1a2b3c"
+    RackNotFound:
+      description: No existe un rack con el identificador indicado.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          examples:
+            noEncontrado:
+              summary: Rack inexistente
+              value:
+                type: "https://goflex.local/problems/rack-not-found"
+                title: "Rack no encontrado"
+                status: 404
+                detail: "No existe un rack con el identificador indicado."
+                instance: "/api/v1/racks/3f2a1b4c-5d6e-4f70-8a91-b2c3d4e5f607"
+                code: rack_not_found
+                correlation_id: "1a2b3c4d-5e6f-4a7b-8c8d-9e0f1a2b3c4d"
+    RuleNotFound:
+      description: No existe una regla de códigos postales con el identificador indicado.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          examples:
+            noEncontrada:
+              summary: Regla inexistente
+              value:
+                type: "https://goflex.local/problems/rule-not-found"
+                title: "Regla no encontrada"
+                status: 404
+                detail: "No existe una regla de códigos postales con el identificador indicado."
+                instance: "/api/v1/postal-code-rules/3f2a1b4c-5d6e-4f70-8a91-b2c3d4e5f607"
+                code: rule_not_found
+                correlation_id: "2b3c4d5e-6f70-4a81-9d9e-0f1a2b3c4d5e"
 
   schemas:
     ReceptionSource:
@@ -744,9 +2905,11 @@ components:
     PackageStatus:
       type: string
       description: |
-        Estado del paquete. SPEC-001 solo define `received` (ingresado en
-        depósito). Los estados posteriores se incorporan con SPEC-002/003/004.
-      enum: [received]
+        Estado del paquete. SPEC-001 define `received` (ingresado en depósito) y
+        SPEC-002 agrega `classified` (con código postal y ubicación vigente).
+        Cualquier otro estado queda para SPEC-003/SPEC-004 y se rechaza en este
+        contrato (SPEC-002 RF-021).
+      enum: [received, classified]
 
     ScanReceptionRequest:
       type: object
@@ -1105,10 +3268,25 @@ components:
           type: string
           description: |
             Código estable para el cliente. Valores usados en este contrato:
-            `validation_error`, `invalid_qr`, `duplicate_package`,
-            `duplicate_tracking_code`, `package_not_found`,
-            `client_not_found`, `package_already_associated`, `unauthorized`,
-            `forbidden`, `internal_error`.
+
+            - Generales: `validation_error`, `unauthorized`, `forbidden`,
+              `internal_error`, `invalid_credentials`, `refresh_token_invalid`,
+              `rate_limited`, `csrf_invalid`.
+            - Recepción (SPEC-001): `invalid_qr`, `duplicate_package`,
+              `duplicate_tracking_code`, `package_not_found`,
+              `client_not_found`, `package_already_associated`.
+            - Acceso y usuarios (SPEC-006): `user_not_found`,
+              `username_conflict`, `self_deactivation_forbidden`,
+              `self_admin_role_removal_forbidden`, `last_admin_protection`,
+              `self_password_reset_forbidden`, `password_policy_violation`,
+              `current_password_invalid`.
+            - Clasificación y ubicación (SPEC-002): `invalid_identifier`,
+              `invalid_postal_code`, `invalid_zone`, `invalid_rack`,
+              `invalid_package_state`, `version_conflict`,
+              `catalog_not_configured`, `zone_not_found`, `rack_not_found`,
+              `rule_not_found`, `zone_inactive`, `duplicate_zone_name`,
+              `duplicate_rack_code`, `postal_code_range_invalid`,
+              `postal_code_range_overlap`.
         correlation_id:
           type: string
           description: Identificador de correlación para buscar el evento en los logs.
@@ -1130,3 +3308,673 @@ components:
               description: Indica al cliente que debe confirmar explícitamente el reingreso (RF-005).
             previous_reception:
               $ref: '#/components/schemas/ReceptionRead'
+
+    UserRole:
+      type: string
+      description: Rol único del usuario en el MVP (SPEC-006 RF-029).
+      enum: [operador, supervisor, repartidor, admin]
+
+    AuthenticatedUser:
+      type: object
+      additionalProperties: false
+      description: Datos mínimos del usuario autenticado devueltos al iniciar o renovar sesión.
+      required: [id, username, display_name, role, must_change_password]
+      properties:
+        id:
+          type: string
+          format: uuid
+        username:
+          type: string
+        display_name:
+          type: string
+        role:
+          $ref: '#/components/schemas/UserRole'
+        must_change_password:
+          type: boolean
+          description: "`true` si la contraseña fue restablecida por un `admin` y debe cambiarse antes de operar (RF-049, RF-051)."
+
+    LoginRequest:
+      type: object
+      additionalProperties: false
+      description: |
+        Credenciales de inicio de sesión. No incluye canal: el canal lo determina
+        el endpoint invocado (SPEC-006 RF-014).
+      required: [username, password]
+      properties:
+        username:
+          type: string
+          minLength: 1
+          maxLength: 64
+          description: Nombre de usuario; se compara sin distinguir mayúsculas ni espacios exteriores (RF-007).
+        password:
+          type: string
+          format: password
+          writeOnly: true
+          minLength: 1
+          maxLength: 128
+          description: Contraseña en claro solo para esta petición; nunca se registra en logs (RF-004, RF-061).
+
+    WebSessionResponse:
+      type: object
+      additionalProperties: false
+      description: |
+        Sesión del portal web creada o renovada. Las cookies `goflex_access` y
+        `goflex_refresh` viajan en `Set-Cookie` con `HttpOnly`, `Secure` y
+        `SameSite=Strict` (SPEC-006 RF-055). El `csrf_token` se devuelve en el
+        cuerpo para enviarlo en `X-CSRF-Token` en toda operación que modifique
+        estado (RF-056).
+      required: [user, access_token_expires_at, absolute_expires_at, csrf_token]
+      properties:
+        user:
+          $ref: '#/components/schemas/AuthenticatedUser'
+        access_token_expires_at:
+          type: string
+          format: date-time
+          description: Expiración del access token JWT (≤ 15 minutos, RF-002).
+        absolute_expires_at:
+          type: string
+          format: date-time
+          description: Vigencia absoluta de la sesión web (7 días desde el login inicial, RF-013).
+        csrf_token:
+          type: string
+          description: Token CSRF de la sesión; el servidor solo almacena su hash.
+
+    TokenPairResponse:
+      type: object
+      additionalProperties: false
+      description: |
+        Sesión de la app Android. Los tokens se muestran una única vez y la app
+        los guarda en almacenamiento cifrado respaldado por Android Keystore
+        (SPEC-006 RF-060).
+      required: [access_token, access_token_expires_at, refresh_token, refresh_token_expires_at, absolute_expires_at, user]
+      properties:
+        access_token:
+          type: string
+          description: Access token JWT de vida útil ≤ 15 minutos (RF-002).
+        access_token_expires_at:
+          type: string
+          format: date-time
+        refresh_token:
+          type: string
+          description: Refresh token de un solo uso; el servidor solo guarda su hash no reversible (RF-003, RF-011).
+        refresh_token_expires_at:
+          type: string
+          format: date-time
+        absolute_expires_at:
+          type: string
+          format: date-time
+          description: Vigencia absoluta de la sesión Android (30 días desde el login inicial, RF-013).
+        user:
+          $ref: '#/components/schemas/AuthenticatedUser'
+
+    RefreshTokenRequest:
+      type: object
+      additionalProperties: false
+      required: [refresh_token]
+      properties:
+        refresh_token:
+          type: string
+          minLength: 1
+          maxLength: 512
+          description: Refresh token vigente emitido por el login o la última renovación Android.
+
+    ChangePasswordRequest:
+      type: object
+      additionalProperties: false
+      description: |
+        Cambio de contraseña propia (SPEC-006 RF-019). La contraseña nueva debe
+        tener 12 a 128 caracteres, al menos una minúscula, una mayúscula, un
+        dígito y un carácter especial, y no coincidir con el nombre de usuario
+        ni con el nombre visible (RF-017, RF-018).
+      required: [current_password, new_password]
+      properties:
+        current_password:
+          type: string
+          format: password
+          writeOnly: true
+          minLength: 1
+          maxLength: 128
+        new_password:
+          type: string
+          format: password
+          writeOnly: true
+          minLength: 12
+          maxLength: 128
+
+    AdminPasswordResetRequest:
+      type: object
+      additionalProperties: false
+      description: |
+        Contraseña temporal asignada por un `admin` a otro usuario (SPEC-006
+        RF-049). Debe cumplir la política de contraseñas (RF-017, RF-018).
+      required: [temporary_password]
+      properties:
+        temporary_password:
+          type: string
+          format: password
+          writeOnly: true
+          minLength: 12
+          maxLength: 128
+
+    UserRead:
+      type: object
+      additionalProperties: false
+      description: |
+        Datos de un usuario para administración (SPEC-006 RF-039). Nunca expone
+        hash de contraseña, tokens ni sesiones.
+      required: [id, username, display_name, role, is_active, must_change_password, is_locked, locked_until, created_at, updated_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        username:
+          type: string
+        display_name:
+          type: string
+        role:
+          $ref: '#/components/schemas/UserRole'
+        is_active:
+          type: boolean
+        must_change_password:
+          type: boolean
+        is_locked:
+          type: boolean
+          description: Derivado del reloj del servidor; `true` mientras `locked_until > now()` (RF-023, RF-024).
+        locked_until:
+          type: [string, 'null']
+          format: date-time
+          description: Fin del bloqueo temporal; `null` si no está bloqueado.
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+
+    UserCreateRequest:
+      type: object
+      additionalProperties: false
+      description: |
+        Alta de usuario por un `admin` (SPEC-006 RF-036). La cuenta nace activa.
+        La contraseña inicial debe cumplir la política (RF-017, RF-018).
+      required: [username, display_name, role, initial_password]
+      properties:
+        username:
+          type: string
+          minLength: 1
+          maxLength: 64
+          description: Nombre de usuario único sin distinguir mayúsculas ni espacios exteriores (RF-037).
+        display_name:
+          type: string
+          minLength: 1
+          maxLength: 200
+        role:
+          $ref: '#/components/schemas/UserRole'
+        initial_password:
+          type: string
+          format: password
+          writeOnly: true
+          minLength: 12
+          maxLength: 128
+
+    UserUpdateRequest:
+      type: object
+      additionalProperties: false
+      description: |
+        Edición de nombre visible o rol (SPEC-006 RF-040). Debe incluir al menos
+        uno de los dos campos; el nombre de usuario no se modifica.
+      properties:
+        display_name:
+          type: string
+          minLength: 1
+          maxLength: 200
+        role:
+          $ref: '#/components/schemas/UserRole'
+
+    UserPage:
+      type: object
+      additionalProperties: false
+      required: [items, page, page_size, total]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/UserRead'
+        page:
+          type: integer
+          minimum: 1
+        page_size:
+          type: integer
+          minimum: 1
+          maximum: 100
+        total:
+          type: integer
+          minimum: 0
+
+    ZoneRef:
+      type: object
+      additionalProperties: false
+      required: [id, name]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+
+    RackRef:
+      type: object
+      additionalProperties: false
+      required: [id, code, zone_id]
+      properties:
+        id:
+          type: string
+          format: uuid
+        code:
+          type: string
+        zone_id:
+          type: string
+          format: uuid
+
+    ClassificationHistoryEntry:
+      type: object
+      additionalProperties: false
+      description: |
+        Registro inmutable de una clasificación, reubicación o corrección de
+        código postal (SPEC-002 RF-023). La fecha y hora y el usuario provienen
+        del servidor y de la sesión (RF-024, RF-025).
+      required: [id, occurred_at, user, postal_code_previous, postal_code_new, zone_previous, zone_new, rack_previous, rack_new, suggested_zone, override, reason]
+      properties:
+        id:
+          type: string
+          format: uuid
+        occurred_at:
+          type: string
+          format: date-time
+          description: Fecha y hora del servidor (RF-024).
+        user:
+          $ref: '#/components/schemas/UserSummary'
+        postal_code_previous:
+          type: [string, 'null']
+          description: Código postal vigente antes del cambio; `null` en la primera clasificación.
+        postal_code_new:
+          type: string
+          pattern: '^[0-9]{4}$'
+          description: Código postal resultante de la operación.
+        zone_previous:
+          oneOf:
+            - $ref: '#/components/schemas/ZoneRef'
+            - type: 'null'
+        zone_new:
+          $ref: '#/components/schemas/ZoneRef'
+        rack_previous:
+          oneOf:
+            - $ref: '#/components/schemas/RackRef'
+            - type: 'null'
+        rack_new:
+          $ref: '#/components/schemas/RackRef'
+        suggested_zone:
+          oneOf:
+            - $ref: '#/components/schemas/ZoneRef'
+            - type: 'null'
+          description: Zona sugerida por regla activa y zona activa; `null` si no hubo sugerencia (RF-012, RF-040).
+        override:
+          type: boolean
+          description: "`true` solo si había zona sugerida activa y la zona elegida difiere; `false` si no hubo sugerencia o se confirmó la sugerida (RF-014, RF-040)."
+        reason:
+          type: [string, 'null']
+          description: Motivo opcional del override o de la selección manual (RF-014, RF-040).
+
+    PackageClassificationView:
+      type: object
+      additionalProperties: false
+      description: |
+        Identificación y ubicación de un paquete con su historial cronológico.
+        Un paquete `received` no tiene ubicación ni historial
+        (`pending_classification: true`; SPEC-002 RF-028, RF-029).
+      required: [package_id, tracking_code, qr_id, status, postal_code, pending_classification, zone, rack, version, history]
+      properties:
+        package_id:
+          type: string
+          format: uuid
+        tracking_code:
+          type: string
+        qr_id:
+          type: [string, 'null']
+          description: "`id` del QR (`ml_id`); `null` en paquetes manuales."
+        status:
+          $ref: '#/components/schemas/PackageStatus'
+        postal_code:
+          type: [string, 'null']
+          pattern: '^[0-9]{4}$'
+          description: Código postal de destino vigente; `null` mientras no fue clasificado.
+        pending_classification:
+          type: boolean
+          description: "`true` cuando el paquete está en estado `received`."
+        zone:
+          oneOf:
+            - $ref: '#/components/schemas/ZoneRef'
+            - type: 'null'
+          description: Zona de la ubicación vigente; `null` si el paquete está pendiente de clasificación.
+        rack:
+          oneOf:
+            - $ref: '#/components/schemas/RackRef'
+            - type: 'null'
+          description: Rack de la ubicación vigente; `null` si el paquete está pendiente de clasificación.
+        version:
+          type: integer
+          minimum: 0
+          description: Versión optimista usada como `expected_version` en clasificación y reubicación (RF-031, RF-032).
+        history:
+          type: array
+          description: Historial de clasificación del más antiguo al más reciente (RF-023, RF-028).
+          items:
+            $ref: '#/components/schemas/ClassificationHistoryEntry'
+
+    ZoneSuggestion:
+      type: object
+      additionalProperties: false
+      required: [postal_code, suggested_zone]
+      properties:
+        postal_code:
+          type: string
+          pattern: '^[0-9]{4}$'
+        suggested_zone:
+          oneOf:
+            - $ref: '#/components/schemas/ZoneRef'
+            - type: 'null'
+          description: Zona activa sugerida; `null` si no hay regla activa aplicable (RF-011, RF-012).
+
+    LocationAssignmentRequest:
+      type: object
+      additionalProperties: false
+      description: |
+        Datos confirmados para clasificar o reubicar un paquete (SPEC-002
+        RF-013, RF-015, RF-017, RF-020, RF-022). El código postal se confirma
+        siempre; en una reubicación puede corregirse y el servidor recalcula la
+        zona sugerida. `expected_version` es la versión vigente conocida por el
+        cliente (RF-031).
+      required: [expected_version, postal_code, zone_id, rack_id]
+      properties:
+        expected_version:
+          type: integer
+          minimum: 0
+          description: Versión del paquete leída al identificar o consultar.
+        postal_code:
+          type: string
+          pattern: '^[0-9]{4}$'
+          description: Código postal de destino confirmado (4 dígitos, conserva ceros).
+        zone_id:
+          type: string
+          format: uuid
+          description: Zona activa elegida o confirmada.
+        rack_id:
+          type: string
+          format: uuid
+          description: Rack activo perteneciente a la zona elegida.
+        reason:
+          type: [string, 'null']
+          maxLength: 500
+          description: Motivo opcional del override o de la selección manual (RF-014, RF-040).
+
+    ClassificationResponse:
+      type: object
+      additionalProperties: false
+      description: |
+        Confirmación de la operación de clasificación, reubicación o corrección
+        de código postal (SPEC-002 RF-018). Cuando la ubicación solicitada ya
+        era la vigente, `changed` es `false` y `history_entry` es `null`
+        (RF-019).
+      required: [package_id, tracking_code, status, postal_code, zone, rack, version, changed, override, history_entry]
+      properties:
+        package_id:
+          type: string
+          format: uuid
+        tracking_code:
+          type: string
+        status:
+          $ref: '#/components/schemas/PackageStatus'
+        postal_code:
+          type: string
+          pattern: '^[0-9]{4}$'
+        zone:
+          $ref: '#/components/schemas/ZoneRef'
+        rack:
+          $ref: '#/components/schemas/RackRef'
+        version:
+          type: integer
+          minimum: 0
+          description: Nueva versión del paquete; si `changed` es `false` conserva la versión previa.
+        changed:
+          type: boolean
+          description: "`true` si se registró un nuevo historial y se actualizó la ubicación; `false` si ya estaba vigente (RF-019)."
+        override:
+          type: boolean
+          description: Marca de override del registro creado; `false` si no hubo cambio o no hubo sugerencia (RF-014, RF-040).
+        history_entry:
+          oneOf:
+            - $ref: '#/components/schemas/ClassificationHistoryEntry'
+            - type: 'null'
+          description: Registro de historial creado; `null` cuando `changed` es `false`.
+
+    ZoneRead:
+      type: object
+      additionalProperties: false
+      required: [id, name, is_active, created_by, updated_by, created_at, updated_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        is_active:
+          type: boolean
+        created_by:
+          $ref: '#/components/schemas/UserSummary'
+        updated_by:
+          $ref: '#/components/schemas/UserSummary'
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+
+    ZoneCreateRequest:
+      type: object
+      additionalProperties: false
+      required: [name]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 200
+          description: Nombre de la zona; no vacío y único sin distinguir mayúsculas ni espacios exteriores.
+
+    ZoneUpdateRequest:
+      type: object
+      additionalProperties: false
+      required: [name]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 200
+
+    ZonePage:
+      type: object
+      additionalProperties: false
+      required: [items, page, page_size, total]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ZoneRead'
+        page:
+          type: integer
+          minimum: 1
+        page_size:
+          type: integer
+          minimum: 1
+          maximum: 100
+        total:
+          type: integer
+          minimum: 0
+
+    RackRead:
+      type: object
+      additionalProperties: false
+      required: [id, zone_id, code, is_active, created_by, updated_by, created_at, updated_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        zone_id:
+          type: string
+          format: uuid
+        code:
+          type: string
+        is_active:
+          type: boolean
+          description: Estado propio del rack; un rack inactivo o de zona inactiva no se ofrece para asignar (RF-037, RF-046).
+        created_by:
+          $ref: '#/components/schemas/UserSummary'
+        updated_by:
+          $ref: '#/components/schemas/UserSummary'
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+
+    RackCreateRequest:
+      type: object
+      additionalProperties: false
+      required: [zone_id, code]
+      properties:
+        zone_id:
+          type: string
+          format: uuid
+          description: Zona existente a la que pertenece el rack; inmutable tras el alta.
+        code:
+          type: string
+          minLength: 1
+          maxLength: 64
+          description: Código visible del rack; único dentro de la zona sin distinguir mayúsculas ni espacios exteriores.
+
+    RackUpdateRequest:
+      type: object
+      additionalProperties: false
+      required: [code]
+      properties:
+        code:
+          type: string
+          minLength: 1
+          maxLength: 64
+
+    RackPage:
+      type: object
+      additionalProperties: false
+      required: [items, page, page_size, total]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/RackRead'
+        page:
+          type: integer
+          minimum: 1
+        page_size:
+          type: integer
+          minimum: 1
+          maximum: 100
+        total:
+          type: integer
+          minimum: 0
+
+    PostalCodeRuleRead:
+      type: object
+      additionalProperties: false
+      required: [id, zone_id, postal_code_from, postal_code_to, is_active, created_by, updated_by, created_at, updated_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        zone_id:
+          type: string
+          format: uuid
+        postal_code_from:
+          type: string
+          pattern: '^[0-9]{4}$'
+          description: Código postal inicial inclusivo.
+        postal_code_to:
+          type: string
+          pattern: '^[0-9]{4}$'
+          description: Código postal final inclusivo.
+        is_active:
+          type: boolean
+        created_by:
+          $ref: '#/components/schemas/UserSummary'
+        updated_by:
+          $ref: '#/components/schemas/UserSummary'
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+
+    PostalCodeRuleCreateRequest:
+      type: object
+      additionalProperties: false
+      description: |
+        Rango inclusivo de códigos postales que sugiere una zona (SPEC-002
+        RF-035). No puede estar invertido ni solaparse con otra regla activa
+        (RF-036).
+      required: [zone_id, postal_code_from, postal_code_to]
+      properties:
+        zone_id:
+          type: string
+          format: uuid
+        postal_code_from:
+          type: string
+          pattern: '^[0-9]{4}$'
+        postal_code_to:
+          type: string
+          pattern: '^[0-9]{4}$'
+
+    PostalCodeRuleUpdateRequest:
+      type: object
+      additionalProperties: false
+      description: Modificación parcial del rango o de la zona de una regla (SPEC-002 RF-035).
+      properties:
+        zone_id:
+          type: string
+          format: uuid
+        postal_code_from:
+          type: string
+          pattern: '^[0-9]{4}$'
+        postal_code_to:
+          type: string
+          pattern: '^[0-9]{4}$'
+
+    PostalCodeRulePage:
+      type: object
+      additionalProperties: false
+      required: [items, page, page_size, total]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/PostalCodeRuleRead'
+        page:
+          type: integer
+          minimum: 1
+        page_size:
+          type: integer
+          minimum: 1
+          maximum: 100
+        total:
+          type: integer
+          minimum: 0

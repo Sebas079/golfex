@@ -6,16 +6,28 @@ Compara las operaciones (ruta + método HTTP) que expone la aplicación FastAPI
 
 Criterios (RF-001, RF-014):
 
-- Operación implementada que no figura en el contrato -> error (exit 1).
-- Operación declarada en el contrato que la app no implementa -> error
-  (exit 1). El contrato es la fuente de verdad (CONSTITUCION.md §2.1): un
-  endpoint documentado y ausente haría fallar a los clientes generados.
+- Operación implementada que no figura en el contrato (ni como pendiente) ->
+  error (exit 1).
+- Operación declarada en el contrato sin `x-pending: true` que la app no
+  implementa -> error (exit 1). El contrato es la fuente de verdad
+  (CONSTITUCION.md §2.1): un endpoint documentado y ausente haría fallar a
+  los clientes generados.
+- Operación declarada en el contrato con `x-pending: true` que la app aún no
+  implementa -> permitida (exit 0), informada como "Pendientes aprobadas
+  (x-pending)". Permite derivar contratos de specs aprobadas antes de su
+  implementación sin perder el control del resto.
+- Operación declarada con `x-pending: true` que la app ya implementa ->
+  paridad OK, pero se emite un aviso sugiriendo quitar `x-pending: true`
+  (no falla).
+
+Solo se considera pendiente el valor booleano exacto `x-pending: true` a nivel
+de operación (método HTTP dentro de `paths`).
 
 Las rutas de infraestructura de FastAPI (`/docs`, `/openapi.json`, `/redoc`,
 `/docs/oauth2-redirect`) se excluyen automáticamente. Otras rutas de
 infraestructura (p. ej. `/health`) se pueden excluir con `--exclude`, que
 acepta la ruta absoluta (`/api/v1/health`) o relativa a la base del contrato
-(`/health`).
+(`/health`). Las operaciones pendientes también respetan `--exclude`.
 
 Las rutas se comparan con los parámetros de path normalizados (`{package_id}`
 equivale a `{id}`) y tomando la base de `servers[0].url` del contrato.
@@ -169,10 +181,19 @@ def _operations_from_paths(paths: object, context: str) -> set[tuple[str, str]]:
     return operations
 
 
-def _contract_operations(spec: Mapping[str, object]) -> set[tuple[str, str]]:
+def _contract_operations(
+    spec: Mapping[str, object],
+) -> tuple[set[tuple[str, str]], set[tuple[str, str]]]:
+    """Devuelve `(operaciones activas, operaciones pendientes)` del contrato.
+
+    Una operación es pendiente cuando su mapping declara `x-pending: true`
+    (booleano exacto). Las pendientes se separan para tolerar su ausencia en
+    la app mientras estén en desarrollo.
+    """
     raw_paths = _as_mapping(spec.get("paths"), "paths del contrato")
     base = _contract_base(spec)
-    operations: set[tuple[str, str]] = set()
+    active: set[tuple[str, str]] = set()
+    pending: set[tuple[str, str]] = set()
     for raw_path, item in raw_paths.items():
         if not isinstance(raw_path, str):
             raise ParityError(
@@ -181,11 +202,19 @@ def _contract_operations(spec: Mapping[str, object]) -> set[tuple[str, str]]:
         item_map = _as_mapping(item, f"paths.{raw_path}")
         effective = _normalize_path(_join_path(base, raw_path))
         for method in HTTP_METHODS:
-            if item_map.get(method) is not None:
-                operations.add((effective, method.upper()))
-    if not operations:
+            operation = item_map.get(method)
+            if operation is None:
+                continue
+            target = (
+                pending
+                if isinstance(operation, Mapping)
+                and operation.get("x-pending") is True
+                else active
+            )
+            target.add((effective, method.upper()))
+    if not active and not pending:
         raise ParityError("El contrato no declara operaciones HTTP en `paths`.")
-    return operations
+    return active, pending
 
 
 def _app_operations(
@@ -253,10 +282,12 @@ def _display_path(path: Path) -> str:
         return str(resolved)
 
 
-def _print_block(title: str, operations: set[tuple[str, str]]) -> None:
+def _print_block(
+    title: str, operations: set[tuple[str, str]], marker: str = "❌"
+) -> None:
     print(f"  {title}")
     for operation in sorted(operations):
-        print(f"    ❌ {_format_operation(operation)}")
+        print(f"    {marker} {_format_operation(operation)}")
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -291,7 +322,7 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     try:
         spec, yaml_warnings = _load_contract(contract_path)
-        contract_ops = _contract_operations(spec)
+        contract_ops, pending_ops = _contract_operations(spec)
         app_ops, infra_urls = _app_operations(backend_dir)
     except ParityError as exc:
         print(f"❌ {exc}")
@@ -301,14 +332,22 @@ def main(argv: Sequence[str] | None = None) -> int:
     excluded = _expand_excludes(args.exclude, base, infra_urls)
     app_ops = {op for op in app_ops if op[0] not in excluded}
     contract_ops = {op for op in contract_ops if op[0] not in excluded}
+    pending_ops = {op for op in pending_ops if op[0] not in excluded}
 
-    missing_in_contract = app_ops - contract_ops
+    declared_ops = contract_ops | pending_ops
+    missing_in_contract = app_ops - declared_ops
     not_implemented = contract_ops - app_ops
+    pending_not_implemented = pending_ops - app_ops
+    pending_implemented = pending_ops & app_ops
 
     print("Paridad OpenAPI ↔ FastAPI (T-017, RF-001/RF-014)")
     print(f"  Contrato: {_display_path(contract_path)} (base {base or '/'})")
     print(f"  App:      {_display_path(backend_dir)} (FastAPI)")
-    print(f"  Implementadas: {len(app_ops)} · En contrato: {len(contract_ops)}")
+    print(
+        f"  Implementadas: {len(app_ops)} · "
+        f"En contrato activas: {len(contract_ops)} · "
+        f"Pendientes x-pending: {len(pending_ops)}"
+    )
     if excluded:
         print(f"  Rutas excluidas: {', '.join(sorted(excluded))}")
     if yaml_warnings:
@@ -317,32 +356,46 @@ def main(argv: Sequence[str] | None = None) -> int:
             "⚠️  YAML no estricto en el contrato: valores sin comillas que "
             f"empiezan con backtick (líneas {lines}); se interpretaron como texto."
         )
+    if pending_not_implemented:
+        _print_block(
+            "Pendientes aprobadas (x-pending):",
+            pending_not_implemented,
+            marker="⏳",
+        )
+    if pending_implemented:
+        _print_block(
+            "Pendientes x-pending ya implementadas (podés quitar x-pending: true):",
+            pending_implemented,
+            marker="⚠️",
+        )
 
     if missing_in_contract or not_implemented:
         if missing_in_contract:
             _print_block(
-                "Implementadas que faltan en el contrato:",
+                "Implementadas que faltan en el contrato (ni activas ni pending):",
                 missing_in_contract,
             )
         if not_implemented:
             _print_block(
-                "Declaradas en el contrato que la app no implementa:",
+                "Declaradas sin implementar (no pendientes):",
                 not_implemented,
             )
         print(
             "❌ Paridad OpenAPI/spec fallida: "
             f"{len(missing_in_contract)} sin documentar, "
-            f"{len(not_implemented)} sin implementar."
+            f"{len(not_implemented)} declaradas sin implementar (no pendientes)."
         )
         print(
-            "   Actualizá docs/architecture/openapi.yaml o "
-            "backend/app/api/v1/ para alinearlos."
+            "   Actualizá docs/architecture/openapi.yaml (o marcá la operación "
+            "pendiente con `x-pending: true`) o backend/app/api/v1/ para "
+            "alinearlos."
         )
         return 1
 
     print(
         f"✅ Paridad OpenAPI/spec OK: {len(app_ops)} operaciones "
-        "implementadas coinciden con el contrato."
+        f"implementadas coinciden con el contrato activo ({len(contract_ops)}) "
+        f"y las pendientes x-pending ({len(pending_ops)})."
     )
     return 0
 

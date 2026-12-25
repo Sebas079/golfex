@@ -1,6 +1,6 @@
 ﻿# Memory.md — GoFlex Platform
 > Bitácora operativa SDD · Máx. 50 líneas · Lo obsoleto se resume o se elimina
-> Actualizado: 2026-12-23 · Fase: 1 · v18
+> Actualizado: 2026-12-25 · Fase: 1 · v18
 
 ## 1. Decisiones importantes (máx. 10)
 - [2026-10-20] SDD estricto: sin spec aprobada no hay código; `Memory.md` obligatorio en cada PR (≤ 50 líneas). Ref: CONSTITUCION §1.
@@ -29,7 +29,7 @@
 - [2026-12-11] Backend acepta token de desarrollo (comparación en tiempo constante, se ignora fuera de local/dev): 59 tests y 94% cobertura; web y app usan `1234`.
 - [2026-12-11] Escaneo real desde el T612B (Android 14) por USB: paquete externo `8899001122` registrado con `source=qr`; T-018 cerrada.
 - [2026-12-20] Android T-019/T-020 en T612B; T-017 paridad OpenAPI + YAML estricto, INDEX; QA 75 tests, `clients.py` 93%. [2026-12-22] T-021/T-022 (QA-001/002): `field="body"` y docs/OpenAPI solo en `local|dev`; backend 69 tests / 94.04%; SPEC-001 21/22.
-- [2026-12-23] SPEC-006 (68 RF, 34 tareas) y SPEC-002 (48 RF, 27 tareas) aprobadas (v1.0.0) en `feature/specs` tras auditoría; `INDEX` regenerado; base fusionada con `feature/frontend`.
+- [2026-12-23] SPEC-006 (68 RF, 34 tareas) y SPEC-002 (48 RF, 27 tareas) aprobadas (v1.0.0) en `feature/specs` tras auditoría; `INDEX` regenerado; base fusionada con `feature/frontend`. [2026-12-25] ERD/OpenAPI v2.0.0 derivados (33 ops SPEC-006/002 con `x-pending: true`); paridad (T-017) tolera pendientes y avisa si ya están implementadas.
 
 ## 3. Errores y aprendizajes (máx. 10)
 - [2026-10-20] ❌ No existía `/docs/specs` aunque la Constitución la exigía → ✅ Crear la estructura en Fase 0.
