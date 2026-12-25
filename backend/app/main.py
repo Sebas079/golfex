@@ -13,6 +13,7 @@ import uuid
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from typing import Any
+from urllib.parse import parse_qsl
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
@@ -33,9 +34,7 @@ class JsonFormatter(logging.Formatter):
 
     def format(self, record: logging.LogRecord) -> str:
         payload: dict[str, Any] = {
-            "timestamp": datetime.fromtimestamp(
-                record.created, tz=UTC
-            ).isoformat(),
+            "timestamp": datetime.fromtimestamp(record.created, tz=UTC).isoformat(),
             "level": record.levelname,
             "logger": record.name,
             "message": record.getMessage(),
@@ -60,6 +59,37 @@ def _correlation_id(request: Request) -> str:
     return getattr(request.state, "correlation_id", str(uuid.uuid4()))
 
 
+_SUSPICIOUS_QUERY_FRAGMENTS = (
+    "token",
+    "password",
+    "passwd",
+    "secret",
+    "credential",
+    "authorization",
+    "api_key",
+    "apikey",
+    "jwt",
+    "csrf",
+    "session",
+)
+_SUSPICIOUS_QUERY_KEYS = frozenset(
+    {"user", "username", "usuario", "clave", "contrasena"}
+)
+
+
+def _has_url_credentials(request: Request) -> bool:
+    """RF-061: detecta tokens o credenciales enviados como parametros de URL."""
+    for raw_key, _value in parse_qsl(request.url.query, keep_blank_values=True):
+        key = raw_key.strip().lower()
+        if not key:
+            continue
+        if key in _SUSPICIOUS_QUERY_KEYS:
+            return True
+        if any(fragment in key for fragment in _SUSPICIOUS_QUERY_FRAGMENTS):
+            return True
+    return False
+
+
 def _problem_body(request: Request, exc: ProblemError) -> dict[str, Any]:
     body: dict[str, Any] = {
         "type": f"https://goflex.local/problems/{exc.code.replace('_', '-')}",
@@ -77,7 +107,10 @@ def _problem_body(request: Request, exc: ProblemError) -> dict[str, Any]:
 def create_app(settings: Settings | None = None) -> FastAPI:
     app_settings = settings or get_settings()
     configure_logging(app_settings.log_level)
-    if app_settings.dev_access_token and app_settings.env.strip().lower() in DEV_LOGIN_ENVS:
+    if (
+        app_settings.dev_access_token
+        and app_settings.env.strip().lower() in DEV_LOGIN_ENVS
+    ):
         logger.warning(
             "dev_login_enabled: token simple activo (solo desarrollo, nunca produccion)"
         )
@@ -98,7 +131,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         version="1.0.0",
         summary="Recepcion y escaneo de paquetes (SPEC-001)",
         lifespan=lifespan,
-        openapi_url=(f"{app_settings.api_prefix}/openapi.json" if docs_enabled else None),
+        openapi_url=(
+            f"{app_settings.api_prefix}/openapi.json" if docs_enabled else None
+        ),
         docs_url=f"{app_settings.api_prefix}/docs" if docs_enabled else None,
         redoc_url=None,
     )
@@ -111,7 +146,23 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def correlation_and_headers(request: Request, call_next):
         correlation_id = request.headers.get("X-Correlation-Id") or str(uuid.uuid4())
         request.state.correlation_id = correlation_id
-        response = await call_next(request)
+        if _has_url_credentials(request):
+            body = Problem(
+                type="https://goflex.local/problems/credentials-in-url",
+                title="Credenciales en la URL no permitidas",
+                status=400,
+                code="credentials_in_url",
+                detail="No se aceptan tokens ni credenciales en la URL.",
+                instance=request.url.path,
+                correlation_id=correlation_id,
+            )
+            response = JSONResponse(
+                status_code=400,
+                content=body.model_dump(exclude_none=True),
+                media_type="application/problem+json",
+            )
+        else:
+            response = await call_next(request)
         response.headers["X-Correlation-Id"] = correlation_id
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["Referrer-Policy"] = "no-referrer"

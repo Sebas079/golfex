@@ -6,7 +6,11 @@ import uuid
 
 from fastapi import APIRouter, Query
 
-from app.api.deps import CurrentUser, UnitOfWorkDep
+from app.api.deps import (
+    AssociateClientUser,
+    PackagesReadUser,
+    UnitOfWorkDep,
+)
 from app.schemas.common import Problem
 from app.schemas.package import PackageDetail, PackagePage
 from app.schemas.reception import (
@@ -21,7 +25,7 @@ router = APIRouter(prefix="/packages", tags=["packages"])
 @router.get("", response_model=PackagePage)
 async def list_packages_endpoint(
     uow: UnitOfWorkDep,
-    _operator: CurrentUser,
+    _auth: PackagesReadUser,
     tracking_code: str | None = Query(default=None, min_length=1, max_length=64),
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=20, ge=1, le=100),
@@ -37,7 +41,7 @@ async def list_packages_endpoint(
 async def get_package_endpoint(
     package_id: uuid.UUID,
     uow: UnitOfWorkDep,
-    _operator: CurrentUser,
+    _auth: PackagesReadUser,
 ) -> PackageDetail:
     return await get_package_detail(uow, package_id)
 
@@ -55,6 +59,6 @@ async def associate_client_endpoint(
     package_id: uuid.UUID,
     payload: AssociateExistingClientRequest | AssociateExternalClientRequest,
     uow: UnitOfWorkDep,
-    _operator: CurrentUser,
+    _auth: AssociateClientUser,
 ) -> PackageDetail:
     return await associate_client(uow, package_id, payload)

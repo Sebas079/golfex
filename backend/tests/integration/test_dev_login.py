@@ -22,7 +22,7 @@ JWT_SECRET = "test-secret-with-enough-length-0001"
 
 
 async def _client_for(
-    tmp_path, *, env: str, dev_token: str | None
+    tmp_path, *, env: str, dev_token: str | None, role: str = "operador"
 ) -> AsyncIterator[tuple[AsyncClient, AsyncEngine]]:
     database_path = (tmp_path / "goflex-dev-login.db").as_posix()
     settings = Settings(
@@ -37,7 +37,13 @@ async def _client_for(
     factory = build_session_factory(engine)
     async with factory() as session:
         session.add(
-            User(username="operador", display_name="Operador Deposito", is_active=True)
+            User(
+                username="operador",
+                display_name="Operador Deposito",
+                role=role,
+                is_active=True,
+                password_hash="!",
+            )
         )
         await session.commit()
 
@@ -94,3 +100,15 @@ async def test_wrong_dev_token_is_unauthorized(local_client: AsyncClient) -> Non
     )
 
     assert response.status_code == 401
+
+
+async def test_dev_token_effective_role_is_operador(tmp_path) -> None:
+    async for client, _engine in _client_for(
+        tmp_path, env="local", dev_token="1234", role="repartidor"
+    ):
+        response = await client.get(
+            "/api/v1/packages",
+            headers={"Authorization": "Bearer 1234"},
+        )
+
+    assert response.status_code == 200

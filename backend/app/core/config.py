@@ -23,6 +23,12 @@ class Settings(BaseSettings):
     database_url: str = "sqlite+aiosqlite:///./goflex.db"
     jwt_secret: str = Field(min_length=16, description="Clave HS256. Obligatoria.")
     jwt_algorithm: str = "HS256"
+    access_token_ttl_seconds: int = Field(
+        default=900,
+        ge=1,
+        le=900,
+        description="Vida util del access JWT; nunca supera 15 minutos (RF-002).",
+    )
     log_level: str = "INFO"
     dev_access_token: str | None = Field(
         default=None,

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Request, Response, status
 
-from app.api.deps import CurrentUser, UnitOfWorkDep
+from app.api.deps import ReceptionUser, UnitOfWorkDep
 from app.db.models import User
 from app.schemas.client import to_client_read
 from app.schemas.common import Problem
@@ -49,9 +49,10 @@ async def scan_endpoint(
     payload: ScanReceptionRequest,
     request: Request,
     response: Response,
-    operator: CurrentUser,
+    auth: ReceptionUser,
     uow: UnitOfWorkDep,
 ) -> ReceptionResponse:
+    operator = auth.user
     outcome = await scan_reception(uow, operator, payload)
     if outcome.reception.duplicate_confirmed:
         response.status_code = status.HTTP_200_OK
@@ -69,9 +70,10 @@ async def manual_endpoint(
     payload: ManualReceptionRequest,
     request: Request,
     response: Response,
-    operator: CurrentUser,
+    auth: ReceptionUser,
     uow: UnitOfWorkDep,
 ) -> ReceptionResponse:
+    operator = auth.user
     outcome = await manual_reception(uow, operator, payload)
     _set_location(request, response, outcome.package.id)
     return _to_response(outcome, operator)

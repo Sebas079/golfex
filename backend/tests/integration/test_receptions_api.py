@@ -26,7 +26,9 @@ MANUAL = {
 }
 
 
-async def test_scan_returns_package_and_client(ctx, auth_headers, client_factory) -> None:
+async def test_scan_returns_package_and_client(
+    ctx, auth_headers, client_factory
+) -> None:
     client = await client_factory()
 
     response = await ctx.client.post(
@@ -170,13 +172,13 @@ async def test_invalid_token_is_rejected(ctx) -> None:
     assert response.status_code == 401
 
 
-async def test_inactive_user_is_forbidden(ctx, inactive_headers) -> None:
+async def test_inactive_user_is_unauthorized(ctx, inactive_headers) -> None:
     response = await ctx.client.post(
         "/api/v1/receptions/scan", json=SCAN, headers=inactive_headers
     )
 
-    assert response.status_code == 403
-    assert response.json()["code"] == "forbidden"
+    assert response.status_code == 401
+    assert response.json()["code"] == "unauthorized"
 
 
 async def test_correlation_id_is_echoed(ctx, auth_headers) -> None:
@@ -214,7 +216,9 @@ async def test_manual_creates_and_reuses_external_client(ctx, auth_headers) -> N
 
 
 async def test_manual_without_client_id_uses_generic(ctx, auth_headers) -> None:
-    payload = {key: value for key, value in MANUAL.items() if key != "client_external_id"}
+    payload = {
+        key: value for key, value in MANUAL.items() if key != "client_external_id"
+    }
 
     response = await ctx.client.post(
         "/api/v1/receptions/manual", json=payload, headers=auth_headers
@@ -241,7 +245,9 @@ async def test_manual_missing_required_field_is_rejected(ctx, auth_headers) -> N
 
 
 async def test_manual_duplicate_tracking_code_is_conflict(ctx, auth_headers) -> None:
-    await ctx.client.post("/api/v1/receptions/manual", json=MANUAL, headers=auth_headers)
+    await ctx.client.post(
+        "/api/v1/receptions/manual", json=MANUAL, headers=auth_headers
+    )
 
     response = await ctx.client.post(
         "/api/v1/receptions/manual", json=MANUAL, headers=auth_headers

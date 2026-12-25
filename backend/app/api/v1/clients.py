@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Query
 
-from app.api.deps import CurrentUser, UnitOfWorkDep
+from app.api.deps import ClientsSearchUser, UnitOfWorkDep
 from app.schemas.client import ClientPage
 from app.schemas.common import Problem
 from app.services.clients import search_clients
@@ -19,7 +19,7 @@ router = APIRouter(prefix="/clients", tags=["clients"])
 )
 async def list_clients_endpoint(
     uow: UnitOfWorkDep,
-    _operator: CurrentUser,
+    _auth: ClientsSearchUser,
     search: str | None = Query(default=None, min_length=1, max_length=200),
     external_id: str | None = Query(default=None, min_length=1, max_length=128),
     page: int = Query(default=1, ge=1),

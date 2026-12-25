@@ -8,11 +8,22 @@ from __future__ import annotations
 
 import uuid
 from collections.abc import Sequence
+from datetime import datetime
+from typing import Any, cast
 
-from sqlalchemy import Select, and_, func, or_, select
+from sqlalchemy import Select, and_, func, or_, select, update
+from sqlalchemy.engine import CursorResult
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.db.models import Client, Package, Reception, User
+from app.db.models import (
+    AuthSession,
+    Client,
+    Package,
+    Reception,
+    RefreshToken,
+    SecurityEvent,
+    User,
+)
 from app.repositories.base import Repository
 
 
@@ -23,11 +34,144 @@ class UserRepository(Repository):
     async def get_by_username(self, username: str) -> User | None:
         return await self.session.scalar(select(User).where(User.username == username))
 
+    async def get_by_normalized_username(self, username_normalized: str) -> User | None:
+        return await self.session.scalar(
+            select(User).where(User.username_normalized == username_normalized)
+        )
+
+    async def lock_for_update(self, user_id: uuid.UUID) -> User | None:
+        """Bloquea la fila del usuario antes de contar intentos (RF-028).
+
+        El `UPDATE` sin cambios es la primera sentencia de la transaccion: en
+        PostgreSQL toma el row lock y en SQLite toma el write lock, de modo que
+        intentos concurrentes se serializan sin depender de `FOR UPDATE`.
+        """
+        await self.session.execute(
+            update(User)
+            .where(User.id == user_id)
+            .values(failed_attempts=User.failed_attempts, updated_at=User.updated_at)
+            .execution_options(synchronize_session=False)
+        )
+        return await self.session.scalar(
+            select(User)
+            .where(User.id == user_id)
+            .execution_options(populate_existing=True)
+        )
+
     async def get_many(self, user_ids: set[uuid.UUID]) -> dict[uuid.UUID, User]:
         if not user_ids:
             return {}
         rows = await self.session.scalars(select(User).where(User.id.in_(user_ids)))
         return {user.id: user for user in rows}
+
+
+class AuthSessionRepository(Repository):
+    def add(self, auth_session: AuthSession) -> None:
+        self.session.add(auth_session)
+
+    async def get(self, session_id: uuid.UUID) -> AuthSession | None:
+        return await self.session.get(AuthSession, session_id)
+
+    async def revoke(self, session_id: uuid.UUID, revoked_at: datetime) -> bool:
+        result = cast(
+            CursorResult[Any],
+            await self.session.execute(
+                update(AuthSession)
+                .where(AuthSession.id == session_id, AuthSession.revoked_at.is_(None))
+                .values(revoked_at=revoked_at)
+                .execution_options(synchronize_session=False)
+            ),
+        )
+        return result.rowcount == 1
+
+    async def revoke_all_for_user(
+        self, user_id: uuid.UUID, revoked_at: datetime
+    ) -> int:
+        result = cast(
+            CursorResult[Any],
+            await self.session.execute(
+                update(AuthSession)
+                .where(
+                    AuthSession.user_id == user_id,
+                    AuthSession.revoked_at.is_(None),
+                )
+                .values(revoked_at=revoked_at)
+                .execution_options(synchronize_session=False)
+            ),
+        )
+        return int(result.rowcount or 0)
+
+
+class RefreshTokenRepository(Repository):
+    def add(self, refresh_token: RefreshToken) -> None:
+        self.session.add(refresh_token)
+
+    async def get(self, token_id: uuid.UUID) -> RefreshToken | None:
+        return await self.session.get(RefreshToken, token_id)
+
+    async def get_by_hash(self, token_hash: bytes) -> RefreshToken | None:
+        return await self.session.scalar(
+            select(RefreshToken).where(RefreshToken.token_hash == token_hash)
+        )
+
+    async def consume(self, token_id: uuid.UUID, used_at: datetime) -> bool:
+        """Marca el token como usado solo si sigue vigente (RF-010, RF-012)."""
+        result = cast(
+            CursorResult[Any],
+            await self.session.execute(
+                update(RefreshToken)
+                .where(
+                    RefreshToken.id == token_id,
+                    RefreshToken.used_at.is_(None),
+                    RefreshToken.revoked_at.is_(None),
+                )
+                .values(used_at=used_at)
+                .execution_options(synchronize_session=False)
+            ),
+        )
+        return result.rowcount == 1
+
+    async def set_replaced_by(
+        self, token_id: uuid.UUID, new_token_id: uuid.UUID
+    ) -> None:
+        await self.session.execute(
+            update(RefreshToken)
+            .where(RefreshToken.id == token_id)
+            .values(replaced_by_id=new_token_id)
+            .execution_options(synchronize_session=False)
+        )
+
+    async def revoke_all_for_session(
+        self, session_id: uuid.UUID, revoked_at: datetime
+    ) -> None:
+        await self.session.execute(
+            update(RefreshToken)
+            .where(
+                RefreshToken.session_id == session_id,
+                RefreshToken.revoked_at.is_(None),
+            )
+            .values(revoked_at=revoked_at)
+            .execution_options(synchronize_session=False)
+        )
+
+    async def revoke_all_for_user(
+        self, user_id: uuid.UUID, revoked_at: datetime
+    ) -> None:
+        session_ids = select(AuthSession.id).where(AuthSession.user_id == user_id)
+        await self.session.execute(
+            update(RefreshToken)
+            .where(
+                RefreshToken.session_id.in_(session_ids),
+                RefreshToken.revoked_at.is_(None),
+            )
+            .values(revoked_at=revoked_at)
+            .execution_options(synchronize_session=False)
+        )
+
+
+class SecurityEventRepository(Repository):
+    def add(self, event: SecurityEvent) -> None:
+        self.session.add(event)
 
 
 class ClientRepository(Repository):
@@ -40,7 +184,9 @@ class ClientRepository(Repository):
         )
 
     async def get_generic(self) -> Client | None:
-        return await self.session.scalar(select(Client).where(Client.client_kind == "generic"))
+        return await self.session.scalar(
+            select(Client).where(Client.client_kind == "generic")
+        )
 
     async def search(
         self,
@@ -97,7 +243,9 @@ class PackageRepository(Repository):
 
         total = await self.session.scalar(count_stmt) or 0
         rows = await self.session.scalars(
-            stmt.order_by(Package.created_at.desc(), Package.id).offset(offset).limit(limit)
+            stmt.order_by(Package.created_at.desc(), Package.id)
+            .offset(offset)
+            .limit(limit)
         )
         return rows.all(), total
 
@@ -135,6 +283,9 @@ class UnitOfWork:
         self.clients = ClientRepository(session)
         self.packages = PackageRepository(session)
         self.receptions = ReceptionRepository(session)
+        self.auth_sessions = AuthSessionRepository(session)
+        self.refresh_tokens = RefreshTokenRepository(session)
+        self.security_events = SecurityEventRepository(session)
 
     async def commit(self) -> None:
         await self.session.commit()

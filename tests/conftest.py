@@ -8,6 +8,7 @@ produccion. El secreto JWT es ficticio y solo existe en la base de prueba.
 from __future__ import annotations
 
 import sys
+import uuid
 from collections.abc import AsyncIterator
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -21,7 +22,7 @@ import jwt  # noqa: E402
 import pytest  # noqa: E402
 from app.core.config import Settings  # noqa: E402
 from app.db.base import Base  # noqa: E402
-from app.db.models import Client, Package, Reception, User  # noqa: E402
+from app.db.models import AuthSession, Client, Package, Reception, User  # noqa: E402
 from app.db.session import build_engine, build_session_factory  # noqa: E402
 from app.main import create_app  # noqa: E402
 from httpx import ASGITransport, AsyncClient  # noqa: E402
@@ -32,11 +33,24 @@ JWT_SECRET = "qa-spec001-suite-secret-0001-ficticio"  # ficticio, solo entorno d
 JWT_ALGORITHM = "HS256"
 OPERATOR_USERNAME = "qa-operator"
 OPERATOR_DISPLAY_NAME = "Operadora QA Deposito"
+QA_SESSION_ID = uuid.UUID("00000000-0000-0000-0000-000000000001")
 
 
-def make_token(username: str, *, secret: str = JWT_SECRET, expires_in: int = 900) -> str:
+def make_token(
+    username: str,
+    *,
+    secret: str = JWT_SECRET,
+    expires_in: int = 900,
+    session_id: uuid.UUID = QA_SESSION_ID,
+) -> str:
     now = datetime.now(UTC)
-    payload = {"sub": username, "iat": now, "exp": now + timedelta(seconds=expires_in)}
+    payload = {
+        "sub": username,
+        "sid": str(session_id),
+        "role": "operador",
+        "iat": now,
+        "exp": now + timedelta(seconds=expires_in),
+    }
     return jwt.encode(payload, secret, algorithm=JWT_ALGORITHM)
 
 
@@ -52,10 +66,18 @@ class QaContext:
     async def counts(self) -> dict[str, int]:
         async with self.factory() as session:
             return {
-                "packages": await session.scalar(select(func.count()).select_from(Package)) or 0,
-                "receptions": await session.scalar(select(func.count()).select_from(Reception))
+                "packages": await session.scalar(
+                    select(func.count()).select_from(Package)
+                )
                 or 0,
-                "clients": await session.scalar(select(func.count()).select_from(Client)) or 0,
+                "receptions": await session.scalar(
+                    select(func.count()).select_from(Reception)
+                )
+                or 0,
+                "clients": await session.scalar(
+                    select(func.count()).select_from(Client)
+                )
+                or 0,
             }
 
     async def receptions_for_tracking(self, tracking_code: str) -> list[Reception]:
@@ -91,14 +113,33 @@ async def ctx(tmp_path: Path) -> AsyncIterator[QaContext]:
     application.state.session_factory = factory
 
     async with factory() as session:
-        operator = User(username=OPERATOR_USERNAME, display_name=OPERATOR_DISPLAY_NAME)
+        now = datetime.now(UTC)
+        operator = User(
+            username=OPERATOR_USERNAME,
+            display_name=OPERATOR_DISPLAY_NAME,
+            role="operador",
+            password_hash="!",
+        )
         session.add(operator)
+        await session.flush()
+        session.add(
+            AuthSession(
+                id=QA_SESSION_ID,
+                user_id=operator.id,
+                channel="android",
+                csrf_token_hash=None,
+                created_at=now,
+                absolute_expires_at=now + timedelta(days=30),
+            )
+        )
         await session.commit()
         await session.refresh(operator)
 
     transport = ASGITransport(app=application)
     async with AsyncClient(transport=transport, base_url="http://test") as client:
-        yield QaContext(client=client, settings=settings, factory=factory, operator=operator)
+        yield QaContext(
+            client=client, settings=settings, factory=factory, operator=operator
+        )
 
     await engine.dispose()
 

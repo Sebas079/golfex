@@ -74,3 +74,55 @@ class Forbidden(ProblemError):
     status = 403
     code = "forbidden"
     title = "Acceso denegado"
+
+
+class CsrfInvalid(ProblemError):
+    status = 403
+    code = "csrf_invalid"
+    title = "Token CSRF inválido"
+
+    def __init__(self) -> None:
+        super().__init__(
+            "La operación requiere un token CSRF válido para la sesión actual."
+        )
+
+
+class InvalidCredentials(ProblemError):
+    status = 401
+    code = "invalid_credentials"
+    title = "Credenciales inválidas"
+
+    def __init__(self) -> None:
+        super().__init__("Usuario o contraseña incorrectos.")
+
+
+class InvalidRefreshToken(ProblemError):
+    status = 401
+    code = "refresh_token_invalid"
+    title = "Sesión no renovable"
+
+    def __init__(self) -> None:
+        super().__init__("La sesión no puede renovarse. Inicie sesión de nuevo.")
+
+
+class PasswordPolicyViolation(ProblemError):
+    status = 422
+    code = "password_policy_violation"
+    title = "Contraseña débil"
+
+    def __init__(self) -> None:
+        super().__init__(
+            "La contraseña debe tener entre 12 y 128 caracteres y contener "
+            "minúscula, mayúscula, dígito y carácter especial."
+        )
+
+
+class CurrentPasswordInvalid(ProblemError):
+    status = 422
+    code = "current_password_invalid"
+    title = "Contraseña actual incorrecta"
+
+    def __init__(self) -> None:
+        super().__init__(
+            "La contraseña actual no coincide. No se modificó la contraseña."
+        )

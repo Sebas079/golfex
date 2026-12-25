@@ -658,7 +658,6 @@ paths:
 
         El límite de tasa es de 30 intentos por minuto por IP; el exceso responde
         `429` (`rate_limited`).
-      x-pending: true
       x-spec: SPEC-006
       x-requirements: [RF-002, RF-003, RF-004, RF-005, RF-006, RF-007, RF-013, RF-014, RF-022, RF-023, RF-024, RF-025, RF-026, RF-028, RF-055, RF-056, RF-061, RF-065, RF-066, RF-067, RF-068]
       security: []
@@ -709,7 +708,6 @@ paths:
         Los rechazos por credenciales inválidas, cuenta inactiva o bloqueada son
         genéricos (`401`, `code: invalid_credentials`; RF-005, RF-006, RF-024).
         El exceso del límite de 30 intentos por minuto por IP responde `429`.
-      x-pending: true
       x-spec: SPEC-006
       x-requirements: [RF-002, RF-003, RF-004, RF-005, RF-006, RF-007, RF-013, RF-014, RF-022, RF-023, RF-024, RF-025, RF-026, RF-028, RF-060, RF-061, RF-065, RF-066, RF-067, RF-068]
       security: []
@@ -750,7 +748,6 @@ paths:
         Un refresh token desconocido, vencido o revocado responde `401`
         (`refresh_token_invalid`, RF-011). Si el token ya fue utilizado, se
         revoca toda la sesión y se rechaza la renovación (RF-012).
-      x-pending: true
       x-spec: SPEC-006
       x-requirements: [RF-010, RF-011, RF-012, RF-013, RF-014, RF-015, RF-056, RF-057, RF-066, RF-067]
       security:
@@ -792,7 +789,6 @@ paths:
         Un refresh token desconocido, vencido o revocado responde `401`
         (`refresh_token_invalid`, RF-011). La reutilización de un token ya
         utilizado revoca la sesión y se rechaza (RF-012).
-      x-pending: true
       x-spec: SPEC-006
       x-requirements: [RF-010, RF-011, RF-012, RF-013, RF-014, RF-015, RF-060, RF-061, RF-066, RF-067]
       security: []
@@ -829,7 +825,6 @@ paths:
 
         Es válido con cookie de sesión web o con Bearer. Sin sesión vigente
         responde `401`.
-      x-pending: true
       x-spec: SPEC-006
       x-requirements: [RF-001, RF-008, RF-009, RF-016, RF-056, RF-057, RF-061, RF-066, RF-067]
       security:
@@ -876,7 +871,6 @@ paths:
         permitido y la marca se levanta al completarlo (RF-051, RF-052).
 
         Con sesión de cookie exige `X-CSRF-Token` (RF-056, RF-057).
-      x-pending: true
       x-spec: SPEC-006
       x-requirements: [RF-004, RF-017, RF-018, RF-019, RF-020, RF-021, RF-051, RF-052, RF-056, RF-057, RF-061, RF-066, RF-067]
       security:
