@@ -53,9 +53,7 @@ class UserRepository(Repository):
             .execution_options(synchronize_session=False)
         )
         return await self.session.scalar(
-            select(User)
-            .where(User.id == user_id)
-            .execution_options(populate_existing=True)
+            select(User).where(User.id == user_id).execution_options(populate_existing=True)
         )
 
     async def get_many(self, user_ids: set[uuid.UUID]) -> dict[uuid.UUID, User]:
@@ -63,6 +61,49 @@ class UserRepository(Repository):
             return {}
         rows = await self.session.scalars(select(User).where(User.id.in_(user_ids)))
         return {user.id: user for user in rows}
+
+    def add(self, user: User) -> None:
+        self.session.add(user)
+
+    async def list(
+        self,
+        *,
+        search: str | None,
+        role: str | None,
+        is_active: bool | None,
+        offset: int,
+        limit: int,
+    ) -> tuple[Sequence[User], int]:
+        conditions = []
+        if search:
+            pattern = f"%{search}%"
+            conditions.append(or_(User.username.ilike(pattern), User.display_name.ilike(pattern)))
+        if role is not None:
+            conditions.append(User.role == role)
+        if is_active is not None:
+            conditions.append(User.is_active.is_(is_active))
+
+        stmt: Select[tuple[User]] = select(User)
+        count_stmt = select(func.count()).select_from(User)
+        if conditions:
+            predicate = and_(*conditions)
+            stmt = stmt.where(predicate)
+            count_stmt = count_stmt.where(predicate)
+
+        total = await self.session.scalar(count_stmt) or 0
+        rows = await self.session.scalars(
+            stmt.order_by(User.username_normalized, User.id).offset(offset).limit(limit)
+        )
+        return rows.all(), int(total)
+
+    async def count_active_admins(self, *, exclude_id: uuid.UUID | None = None) -> int:
+        conditions = [User.role == "admin", User.is_active.is_(True)]
+        if exclude_id is not None:
+            conditions.append(User.id != exclude_id)
+        total = await self.session.scalar(
+            select(func.count()).select_from(User).where(and_(*conditions))
+        )
+        return int(total or 0)
 
 
 class AuthSessionRepository(Repository):
@@ -84,9 +125,7 @@ class AuthSessionRepository(Repository):
         )
         return result.rowcount == 1
 
-    async def revoke_all_for_user(
-        self, user_id: uuid.UUID, revoked_at: datetime
-    ) -> int:
+    async def revoke_all_for_user(self, user_id: uuid.UUID, revoked_at: datetime) -> int:
         result = cast(
             CursorResult[Any],
             await self.session.execute(
@@ -131,9 +170,7 @@ class RefreshTokenRepository(Repository):
         )
         return result.rowcount == 1
 
-    async def set_replaced_by(
-        self, token_id: uuid.UUID, new_token_id: uuid.UUID
-    ) -> None:
+    async def set_replaced_by(self, token_id: uuid.UUID, new_token_id: uuid.UUID) -> None:
         await self.session.execute(
             update(RefreshToken)
             .where(RefreshToken.id == token_id)
@@ -141,9 +178,7 @@ class RefreshTokenRepository(Repository):
             .execution_options(synchronize_session=False)
         )
 
-    async def revoke_all_for_session(
-        self, session_id: uuid.UUID, revoked_at: datetime
-    ) -> None:
+    async def revoke_all_for_session(self, session_id: uuid.UUID, revoked_at: datetime) -> None:
         await self.session.execute(
             update(RefreshToken)
             .where(
@@ -154,9 +189,7 @@ class RefreshTokenRepository(Repository):
             .execution_options(synchronize_session=False)
         )
 
-    async def revoke_all_for_user(
-        self, user_id: uuid.UUID, revoked_at: datetime
-    ) -> None:
+    async def revoke_all_for_user(self, user_id: uuid.UUID, revoked_at: datetime) -> None:
         session_ids = select(AuthSession.id).where(AuthSession.user_id == user_id)
         await self.session.execute(
             update(RefreshToken)
@@ -179,14 +212,10 @@ class ClientRepository(Repository):
         return await self.session.get(Client, client_id)
 
     async def get_by_external_id(self, external_id: str) -> Client | None:
-        return await self.session.scalar(
-            select(Client).where(Client.external_id == external_id)
-        )
+        return await self.session.scalar(select(Client).where(Client.external_id == external_id))
 
     async def get_generic(self) -> Client | None:
-        return await self.session.scalar(
-            select(Client).where(Client.client_kind == "generic")
-        )
+        return await self.session.scalar(select(Client).where(Client.client_kind == "generic"))
 
     async def search(
         self,
@@ -198,9 +227,7 @@ class ClientRepository(Repository):
         conditions = []
         if search:
             pattern = f"%{search}%"
-            conditions.append(
-                or_(Client.name.ilike(pattern), Client.external_id.ilike(pattern))
-            )
+            conditions.append(or_(Client.name.ilike(pattern), Client.external_id.ilike(pattern)))
         if external_id:
             conditions.append(Client.external_id == external_id)
 
@@ -243,9 +270,7 @@ class PackageRepository(Repository):
 
         total = await self.session.scalar(count_stmt) or 0
         rows = await self.session.scalars(
-            stmt.order_by(Package.created_at.desc(), Package.id)
-            .offset(offset)
-            .limit(limit)
+            stmt.order_by(Package.created_at.desc(), Package.id).offset(offset).limit(limit)
         )
         return rows.all(), total
 

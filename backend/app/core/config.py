@@ -38,6 +38,13 @@ class Settings(BaseSettings):
         ),
     )
     dev_operator_username: str = "operador"
+    platform_admin_token: str | None = Field(
+        default=None,
+        description=(
+            "Autorización de plataforma para inicializar el primer admin fuera de "
+            "la API pública (T-009, RF-047/RF-048). Nunca se expone en respuestas."
+        ),
+    )
 
 
 @lru_cache

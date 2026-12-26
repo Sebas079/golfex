@@ -112,9 +112,7 @@ async def get_auth_context(
                 normalize_username(settings.dev_operator_username)
             )
             if dev_user is None or not dev_user.is_active:
-                raise Unauthorized(
-                    "El operador de desarrollo no existe o esta inactivo."
-                )
+                raise Unauthorized("El operador de desarrollo no existe o esta inactivo.")
             return AuthContext(
                 user=dev_user,
                 method="dev",
@@ -211,17 +209,17 @@ def _capability_dependency(
 ReceptionUser = Annotated[
     AuthContext, Depends(_capability_dependency(Capability.RECEPTION_REGISTER))
 ]
-PackagesReadUser = Annotated[
-    AuthContext, Depends(_capability_dependency(Capability.PACKAGES_READ))
-]
+PackagesReadUser = Annotated[AuthContext, Depends(_capability_dependency(Capability.PACKAGES_READ))]
 AssociateClientUser = Annotated[
     AuthContext, Depends(_capability_dependency(Capability.PACKAGES_ASSOCIATE_CLIENT))
 ]
 ClientsSearchUser = Annotated[
     AuthContext, Depends(_capability_dependency(Capability.CLIENTS_SEARCH))
 ]
-OwnPasswordUser = Annotated[
-    AuthContext, Depends(_capability_dependency(Capability.AUTH_PASSWORD))
+OwnPasswordUser = Annotated[AuthContext, Depends(_capability_dependency(Capability.AUTH_PASSWORD))]
+UsersManageUser = Annotated[AuthContext, Depends(_capability_dependency(Capability.USERS_MANAGE))]
+UsersResetPasswordUser = Annotated[
+    AuthContext, Depends(_capability_dependency(Capability.USERS_RESET_PASSWORD))
 ]
 CurrentAuth = Annotated[AuthContext, Depends(get_auth_context)]
 UnitOfWorkDep = Annotated[UnitOfWork, Depends(get_unit_of_work)]

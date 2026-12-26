@@ -942,7 +942,6 @@ paths:
         nombre de usuario, nombre visible, rol, estado activo y estado de
         bloqueo; nunca expone hashes de contraseña ni tokens. Los roles
         distintos de `admin` reciben `403` sin datos (RF-032, RF-033).
-      x-pending: true
       x-spec: SPEC-006
       x-requirements: [RF-001, RF-032, RF-033, RF-039]
       security:
@@ -1001,7 +1000,6 @@ paths:
         RF-018). No existe registro público (RF-035).
 
         Con sesión de cookie exige `X-CSRF-Token` (RF-056, RF-057).
-      x-pending: true
       x-spec: SPEC-006
       x-requirements: [RF-001, RF-004, RF-017, RF-018, RF-032, RF-033, RF-035, RF-036, RF-037, RF-038, RF-056, RF-057, RF-066, RF-067, RF-068]
       security:
@@ -1073,7 +1071,6 @@ paths:
         mismo el rol `admin` (RF-045). El intento no modifica datos.
 
         Con sesión de cookie exige `X-CSRF-Token` (RF-056, RF-057).
-      x-pending: true
       x-spec: SPEC-006
       x-requirements: [RF-001, RF-032, RF-033, RF-034, RF-040, RF-045, RF-046, RF-056, RF-057, RF-066, RF-067, RF-068]
       security:
@@ -1152,7 +1149,6 @@ paths:
         dejaría el sistema sin al menos un `admin` activo (RF-046).
 
         Con sesión de cookie exige `X-CSRF-Token` (RF-056, RF-057).
-      x-pending: true
       x-spec: SPEC-006
       x-requirements: [RF-001, RF-032, RF-033, RF-041, RF-043, RF-044, RF-046, RF-056, RF-057, RF-066, RF-067, RF-068]
       security:
@@ -1207,7 +1203,6 @@ paths:
         inicio de sesión (SPEC-006 RF-042). No restaura sesiones revocadas: el
         usuario debe iniciar sesión de nuevo. Con sesión de cookie exige
         `X-CSRF-Token` (RF-056, RF-057).
-      x-pending: true
       x-spec: SPEC-006
       x-requirements: [RF-001, RF-032, RF-033, RF-042, RF-056, RF-057, RF-066, RF-067, RF-068]
       security:
@@ -1241,7 +1236,6 @@ paths:
         Un `admin` desbloquea inmediatamente la cuenta: reinicia el contador de
         intentos fallidos, la ventana de conteo y `locked_until` (SPEC-006
         RF-027). Con sesión de cookie exige `X-CSRF-Token` (RF-056, RF-057).
-      x-pending: true
       x-spec: SPEC-006
       x-requirements: [RF-001, RF-027, RF-032, RF-033, RF-056, RF-057, RF-066, RF-067, RF-068]
       security:
@@ -1286,7 +1280,6 @@ paths:
         usuario no `admin` recibe `403` sin cambios (RF-054).
 
         Con sesión de cookie exige `X-CSRF-Token` (RF-056, RF-057).
-      x-pending: true
       x-spec: SPEC-006
       x-requirements: [RF-001, RF-004, RF-017, RF-018, RF-032, RF-033, RF-049, RF-050, RF-051, RF-052, RF-053, RF-054, RF-056, RF-057, RF-066, RF-067, RF-068]
       security:

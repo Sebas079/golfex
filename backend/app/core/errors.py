@@ -82,9 +82,7 @@ class CsrfInvalid(ProblemError):
     title = "Token CSRF inválido"
 
     def __init__(self) -> None:
-        super().__init__(
-            "La operación requiere un token CSRF válido para la sesión actual."
-        )
+        super().__init__("La operación requiere un token CSRF válido para la sesión actual.")
 
 
 class InvalidCredentials(ProblemError):
@@ -123,6 +121,106 @@ class CurrentPasswordInvalid(ProblemError):
     title = "Contraseña actual incorrecta"
 
     def __init__(self) -> None:
+        super().__init__("La contraseña actual no coincide. No se modificó la contraseña.")
+
+
+class InvalidUserData(ProblemError):
+    """Datos de usuario fuera del contrato (RF-038)."""
+
+    status = 422
+    code = "validation_error"
+    title = "Error de validacion"
+
+    def __init__(self, detail: str = "El cuerpo de la peticion no es valido.") -> None:
+        super().__init__(detail)
+
+
+class UserNotFound(ProblemError):
+    status = 404
+    code = "user_not_found"
+    title = "Usuario no encontrado"
+
+    def __init__(self) -> None:
+        super().__init__("No existe un usuario con el identificador indicado.")
+
+
+class UsernameConflict(ProblemError):
+    status = 409
+    code = "username_conflict"
+    title = "Nombre de usuario ya registrado"
+
+    def __init__(self) -> None:
+        super().__init__("El nombre de usuario ya está en uso.")
+
+
+class SelfAdminRoleRemovalForbidden(ProblemError):
+    status = 409
+    code = "self_admin_role_removal_forbidden"
+    title = "Operación rechazada"
+
+    def __init__(self) -> None:
+        super().__init__("Un administrador no puede quitarse a sí mismo el rol admin.")
+
+
+class LastAdminProtection(ProblemError):
+    status = 409
+    code = "last_admin_protection"
+    title = "Operación rechazada"
+
+    def __init__(self) -> None:
+        super().__init__("El sistema debe conservar al menos un administrador activo.")
+
+
+class SelfDeactivationForbidden(ProblemError):
+    status = 409
+    code = "self_deactivation_forbidden"
+    title = "Operación rechazada"
+
+    def __init__(self) -> None:
+        super().__init__("Un administrador no puede desactivar su propia cuenta.")
+
+
+class SelfPasswordResetForbidden(ProblemError):
+    status = 409
+    code = "self_password_reset_forbidden"
+    title = "Operación rechazada"
+
+    def __init__(self) -> None:
+        super().__init__("Un administrador debe cambiar su contraseña con la contraseña actual.")
+
+
+class PlatformAuthorizationRequired(ProblemError):
+    """T-009: la operación de plataforma exige autorización explícita."""
+
+    status = 403
+    code = "platform_authorization_required"
+    title = "Autorización de plataforma requerida"
+
+    def __init__(self) -> None:
         super().__init__(
-            "La contraseña actual no coincide. No se modificó la contraseña."
+            "La inicialización del primer administrador requiere autorización de plataforma."
         )
+
+
+class FirstAdminAlreadyExists(ProblemError):
+    """T-009: ya existe un administrador activo."""
+
+    status = 409
+    code = "first_admin_already_exists"
+    title = "Ya existe un administrador activo"
+
+    def __init__(self) -> None:
+        super().__init__(
+            "La inicialización solo está disponible mientras no exista un administrador activo."
+        )
+
+
+class FirstAdminInitRejected(ProblemError):
+    """T-009: datos inválidos o conflicto al inicializar el primer admin."""
+
+    status = 422
+    code = "first_admin_init_rejected"
+    title = "Inicialización rechazada"
+
+    def __init__(self, detail: str) -> None:
+        super().__init__(detail)
