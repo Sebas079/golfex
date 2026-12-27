@@ -15,18 +15,38 @@ from datetime import UTC, datetime
 from typing import Any
 from urllib.parse import parse_qsl
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
 from app.api.v1.router import router as api_router
 from app.core.config import Settings, get_settings
-from app.core.errors import ProblemError
+from app.core.errors import Forbidden, ProblemError
+from app.core.rate_limit import LoginRateLimiter
 from app.core.security import DEV_LOGIN_ENVS, DOCS_ENVS
 from app.db.session import build_engine, build_session_factory
 from app.schemas.common import FieldError, Problem
 
 logger = logging.getLogger("goflex")
+
+_CORS_ALLOWED_METHODS = "GET, POST, PUT, PATCH, DELETE, OPTIONS"
+_CORS_ALLOWED_HEADERS = (
+    "Authorization, Content-Type, X-CSRF-Token, X-Correlation-Id, Idempotency-Key"
+)
+
+
+def _normalize_origin(origin: str) -> str:
+    return origin.strip().rstrip("/").lower()
+
+
+def _add_vary(response: Response, value: str) -> None:
+    current = response.headers.get("Vary")
+    if not current:
+        response.headers["Vary"] = value
+        return
+    values = [item.strip() for item in current.split(",") if item.strip()]
+    if value.lower() not in {item.lower() for item in values}:
+        response.headers["Vary"] = ", ".join([*values, value])
 
 
 class JsonFormatter(logging.Formatter):
@@ -139,6 +159,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     app.state.settings = app_settings
     app.state.session_factory = None
+    app.state.login_rate_limiter = LoginRateLimiter()
+    allowed_cors_origins = frozenset(app_settings.parsed_cors_origins())
 
     app.include_router(api_router, prefix=app_settings.api_prefix)
 
@@ -146,7 +168,38 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def correlation_and_headers(request: Request, call_next):
         correlation_id = request.headers.get("X-Correlation-Id") or str(uuid.uuid4())
         request.state.correlation_id = correlation_id
-        if _has_url_credentials(request):
+        origin_header = request.headers.get("origin")
+        normalized_origin = (
+            _normalize_origin(origin_header) if origin_header else None
+        )
+        request_origin = _normalize_origin(
+            f"{request.url.scheme}://{request.url.netloc}"
+        )
+        cors_allowed = bool(
+            normalized_origin is not None
+            and normalized_origin in allowed_cors_origins
+        )
+        same_origin = normalized_origin == request_origin
+        origin_allowed = cors_allowed or same_origin
+        is_preflight = (
+            request.method.upper() == "OPTIONS"
+            and origin_header is not None
+            and request.headers.get("access-control-request-method") is not None
+        )
+        if origin_header is not None and not origin_allowed:
+            # RF-059: origen fuera de la allowlist se rechaza sin acceso CORS.
+            body = _problem_body(
+                request,
+                Forbidden("El origen de la solicitud no está permitido."),
+            )
+            response = JSONResponse(
+                status_code=403,
+                content=body,
+                media_type="application/problem+json",
+            )
+        elif is_preflight:
+            response = Response(status_code=204)
+        elif _has_url_credentials(request):
             body = Problem(
                 type="https://goflex.local/problems/credentials-in-url",
                 title="Credenciales en la URL no permitidas",
@@ -166,6 +219,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         response.headers["X-Correlation-Id"] = correlation_id
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["Referrer-Policy"] = "no-referrer"
+        if origin_header is not None:
+            _add_vary(response, "Origin")
+        if cors_allowed:
+            response.headers["Access-Control-Allow-Origin"] = origin_header  # type: ignore[assignment]
+            response.headers["Access-Control-Allow-Credentials"] = "true"
+            if is_preflight:
+                response.headers["Access-Control-Allow-Methods"] = _CORS_ALLOWED_METHODS
+                response.headers["Access-Control-Allow-Headers"] = _CORS_ALLOWED_HEADERS
+                response.headers["Access-Control-Max-Age"] = "600"
+                _add_vary(response, "Access-Control-Request-Method")
+                _add_vary(response, "Access-Control-Request-Headers")
         return response
 
     @app.exception_handler(ProblemError)

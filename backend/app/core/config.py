@@ -45,6 +45,24 @@ class Settings(BaseSettings):
             "la API pública (T-009, RF-047/RF-048). Nunca se expone en respuestas."
         ),
     )
+    cors_allowed_origins: str = Field(
+        default="",
+        description=(
+            "Allowlist explícita de orígenes CORS separados por coma "
+            "(p. ej. http://localhost:3000). Vacía deniega todo origen cross-origin "
+            "(RF-058/RF-059)."
+        ),
+    )
+
+    def parsed_cors_origins(self) -> tuple[str, ...]:
+        """Normaliza la allowlist CORS configurada (sin comodines)."""
+        origins: list[str] = []
+        for raw in self.cors_allowed_origins.split(","):
+            origin = raw.strip().rstrip("/").lower()
+            if not origin or origin == "*" or origin in origins:
+                continue
+            origins.append(origin)
+        return tuple(origins)
 
 
 @lru_cache

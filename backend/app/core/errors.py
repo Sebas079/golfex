@@ -224,3 +224,14 @@ class FirstAdminInitRejected(ProblemError):
 
     def __init__(self, detail: str) -> None:
         super().__init__(detail)
+
+
+class TooManyRequests(ProblemError):
+    """T-014: límite de 30 intentos de login por minuto y por IP."""
+
+    status = 429
+    code = "rate_limited"
+    title = "Demasiados intentos"
+
+    def __init__(self) -> None:
+        super().__init__("Se excedió el límite de intentos. Intente nuevamente más tarde.")

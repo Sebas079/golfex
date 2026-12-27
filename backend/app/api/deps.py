@@ -12,7 +12,8 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
-from app.core.errors import CsrfInvalid, Forbidden, Unauthorized
+from app.core.errors import CsrfInvalid, Forbidden, TooManyRequests, Unauthorized
+from app.core.rate_limit import LoginRateLimiter
 from app.core.rbac import Capability, has_capability
 from app.core.security import (
     AccessTokenClaims,
@@ -50,6 +51,15 @@ class AuthContext:
 
 def get_app_settings(request: Request) -> Settings:
     return request.app.state.settings
+
+
+def enforce_login_rate_limit(request: Request) -> None:
+    """RF-022/RF-024 (T-014): 30 intentos de login por minuto y por IP."""
+    limiter: LoginRateLimiter = request.app.state.login_rate_limiter
+    client = request.client
+    key = client.host if client is not None and client.host else "unknown"
+    if not limiter.try_acquire(key):
+        raise TooManyRequests()
 
 
 async def get_session(request: Request) -> AsyncIterator[AsyncSession]:

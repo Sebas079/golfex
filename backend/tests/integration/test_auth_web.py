@@ -26,7 +26,7 @@ from conftest import (
 from sqlalchemy import func, select
 
 from app.core.security import hash_opaque_token
-from app.db.models import Package
+from app.db.models import Package, User
 
 PASSWORD = TEST_PASSWORD
 
@@ -188,6 +188,9 @@ async def test_logout_web_revokes_session_clears_cookies_and_needs_csrf(ctx) -> 
     assert "goflex_refresh=" in joined
     assert joined.count("max-age=0") == 2
     assert joined.count("path=/api/v1") == 2
+    assert joined.count("httponly") == 2
+    assert joined.count("secure") == 2
+    assert joined.count("samesite=strict") == 2
 
     revoked = await ctx.client.get(
         "/api/v1/packages", headers={"Authorization": f"Bearer {access}"}
@@ -333,3 +336,73 @@ async def test_cookie_for_android_session_is_rejected(ctx, path: str) -> None:
 
     assert response.status_code == 401
     assert response.json()["code"] == "unauthorized"
+
+
+async def test_csrf_rejected_refresh_records_security_event(ctx) -> None:
+    user = await create_user(ctx.factory, username="refreshevent", password=PASSWORD)
+    await _login_web(ctx, "refreshevent")
+
+    rejected = await ctx.client.post(
+        "/api/v1/auth/web/refresh", headers={"X-CSRF-Token": "incorrecto"}
+    )
+
+    assert rejected.status_code == 403
+    assert rejected.json()["code"] == "csrf_invalid"
+    events = await db_events(ctx, user_id=user.id, action="session_refresh")
+    assert len(events) == 1
+    assert events[0].result == "rejected"
+
+
+async def test_web_session_events_and_logs_have_no_sensitive_data(ctx, caplog) -> None:
+    user = await create_user(
+        ctx.factory,
+        username="websecreta",
+        display_name="Nombre Web Secreto",
+        role="admin",
+        password=PASSWORD,
+    )
+    login = await ctx.client.post(
+        "/api/v1/auth/web/login",
+        json={"username": user.username, "password": PASSWORD},
+    )
+    assert login.status_code == 200
+    csrf = login.json()["csrf_token"]
+    access_cookie = login.cookies.get("goflex_access")
+    refresh_cookie = login.cookies.get("goflex_refresh")
+    assert access_cookie and refresh_cookie
+
+    wrong_password = "OtraClave123!"
+    await ctx.client.post(
+        "/api/v1/auth/web/login",
+        json={"username": user.username, "password": wrong_password},
+    )
+    await ctx.client.post(
+        "/api/v1/auth/web/refresh",
+        headers={"X-CSRF-Token": "csrf-incorrecto"},
+    )
+
+    async with ctx.factory() as session:
+        password_hash = await session.scalar(
+            select(User.password_hash).where(User.id == user.id)
+        )
+    events = await db_events(ctx, user_id=user.id)
+    assert {event.action for event in events} >= {"login", "session_refresh"}
+    rendered = " ".join(
+        f"{event.occurred_at} {event.user_id} {event.action} {event.result}"
+        for event in events
+    )
+    log_text = "\n".join(record.getMessage() for record in caplog.records)
+    secrets = [
+        PASSWORD,
+        wrong_password,
+        csrf,
+        access_cookie,
+        refresh_cookie,
+        "csrf-incorrecto",
+        user.username,
+        user.display_name,
+        str(password_hash),
+    ]
+    for secret in secrets:
+        assert secret not in rendered
+        assert secret not in log_text

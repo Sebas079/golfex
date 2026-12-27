@@ -352,7 +352,13 @@ async def refresh_session(
         raise InvalidRefreshToken()
 
     if channel == "web" and not security.csrf_matches(csrf_token, session_csrf_hash):
-        await uow.rollback()
+        await _commit_event(
+            uow,
+            user_id=session_user_id,
+            action="session_refresh",
+            result="rejected",
+            occurred_at=now,
+        )
         raise CsrfInvalid()
 
     if (

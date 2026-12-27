@@ -15,7 +15,7 @@ from functools import lru_cache
 import jwt
 import pytest
 from httpx import ASGITransport, AsyncClient
-from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
 from app.core.config import Settings
 from app.core.security import (
@@ -39,6 +39,7 @@ class TestContext:
     client: AsyncClient
     settings: Settings
     factory: async_sessionmaker[AsyncSession]
+    engine: AsyncEngine
 
 
 @lru_cache(maxsize=1)
@@ -180,7 +181,9 @@ async def ctx(tmp_path) -> AsyncIterator[TestContext]:
 
     transport = ASGITransport(app=application)
     async with AsyncClient(transport=transport, base_url="https://test") as client:
-        yield TestContext(client=client, settings=settings, factory=factory)
+        yield TestContext(
+            client=client, settings=settings, factory=factory, engine=engine
+        )
 
     await engine.dispose()
 

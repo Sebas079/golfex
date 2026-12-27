@@ -13,6 +13,7 @@ from app.api.deps import (
     CurrentAuth,
     OwnPasswordUser,
     UnitOfWorkDep,
+    enforce_login_rate_limit,
     get_app_settings,
 )
 from app.core.config import Settings
@@ -44,6 +45,10 @@ _PROBLEM_RESPONSES = {
     401: {"model": Problem, "description": "No autenticado o credenciales invalidas."},
     403: {"model": Problem, "description": "Permiso o CSRF invalido."},
     422: {"model": Problem, "description": "Cuerpo invalido."},
+}
+_LOGIN_PROBLEM_RESPONSES = {
+    **_PROBLEM_RESPONSES,
+    429: {"model": Problem, "description": "Limite de 30 intentos de login por minuto por IP."},
 }
 
 
@@ -112,7 +117,8 @@ def _android_response(result: AuthSessionResult) -> TokenPairResponse:
 @router.post(
     "/web/login",
     response_model=WebSessionResponse,
-    responses=_PROBLEM_RESPONSES,
+    responses=_LOGIN_PROBLEM_RESPONSES,
+    dependencies=[Depends(enforce_login_rate_limit)],
 )
 async def login_web_endpoint(
     payload: LoginRequest,
@@ -134,7 +140,8 @@ async def login_web_endpoint(
 @router.post(
     "/android/login",
     response_model=TokenPairResponse,
-    responses=_PROBLEM_RESPONSES,
+    responses=_LOGIN_PROBLEM_RESPONSES,
+    dependencies=[Depends(enforce_login_rate_limit)],
 )
 async def login_android_endpoint(
     payload: LoginRequest,
