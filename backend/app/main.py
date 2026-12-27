@@ -18,6 +18,7 @@ from urllib.parse import parse_qsl
 from fastapi import FastAPI, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.api.v1.router import router as api_router
 from app.core.config import Settings, get_settings
@@ -67,12 +68,53 @@ class JsonFormatter(logging.Formatter):
         return json.dumps(payload, ensure_ascii=False)
 
 
+_REDACTED_QUERY = "?<redacted>"
+
+
+def _redact_query_in_value(value: str) -> str:
+    if "?" not in value:
+        return value
+    path, _separator, _query = value.partition("?")
+    return f"{path}{_REDACTED_QUERY}"
+
+
+class RedactQueryStringFilter(logging.Filter):
+    """Elimina query strings de los access logs (p. ej. `?token=...`).
+
+    El access log por defecto de Uvicorn imprime la ruta completa; este filtro
+    redacta la query antes de formatear el registro para que credenciales en
+    URL rechazadas por RF-061 no queden persistidas. En produccion (T-026) el
+    borde Nginx/Uvicorn debe ademas omitir o redactar `$args` / access log.
+    Se aplica al logger `uvicorn.access`, sin tocar su formato ni sus handlers.
+    """
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        args = record.args
+        if isinstance(args, tuple):
+            record.args = tuple(
+                _redact_query_in_value(item) if isinstance(item, str) else item for item in args
+            )
+        elif isinstance(args, dict):
+            record.args = {
+                key: (_redact_query_in_value(value) if isinstance(value, str) else value)
+                for key, value in args.items()
+            }
+        elif isinstance(args, str):
+            record.args = _redact_query_in_value(args)
+        return True
+
+
 def configure_logging(level: str) -> None:
     handler = logging.StreamHandler()
     handler.setFormatter(JsonFormatter())
     root = logging.getLogger()
     root.handlers = [handler]
     root.setLevel(level.upper())
+    access_logger = logging.getLogger("uvicorn.access")
+    if not any(
+        isinstance(log_filter, RedactQueryStringFilter) for log_filter in access_logger.filters
+    ):
+        access_logger.addFilter(RedactQueryStringFilter())
 
 
 def _correlation_id(request: Request) -> str:
@@ -92,9 +134,20 @@ _SUSPICIOUS_QUERY_FRAGMENTS = (
     "csrf",
     "session",
 )
-_SUSPICIOUS_QUERY_KEYS = frozenset(
-    {"user", "username", "usuario", "clave", "contrasena"}
-)
+_SUSPICIOUS_QUERY_KEYS = frozenset({"user", "username", "usuario", "clave", "contrasena"})
+
+_HTTP_PROBLEM_DEFAULTS: dict[int, tuple[str, str, str]] = {
+    404: (
+        "not_found",
+        "Recurso no encontrado",
+        "El recurso solicitado no existe.",
+    ),
+    405: (
+        "method_not_allowed",
+        "Método no permitido",
+        "El método HTTP no está permitido para este recurso.",
+    ),
+}
 
 
 def _has_url_credentials(request: Request) -> bool:
@@ -127,13 +180,8 @@ def _problem_body(request: Request, exc: ProblemError) -> dict[str, Any]:
 def create_app(settings: Settings | None = None) -> FastAPI:
     app_settings = settings or get_settings()
     configure_logging(app_settings.log_level)
-    if (
-        app_settings.dev_access_token
-        and app_settings.env.strip().lower() in DEV_LOGIN_ENVS
-    ):
-        logger.warning(
-            "dev_login_enabled: token simple activo (solo desarrollo, nunca produccion)"
-        )
+    if app_settings.dev_access_token and app_settings.env.strip().lower() in DEV_LOGIN_ENVS:
+        logger.warning("dev_login_enabled: token simple activo (solo desarrollo, nunca produccion)")
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
@@ -151,9 +199,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         version="1.0.0",
         summary="Recepcion y escaneo de paquetes (SPEC-001)",
         lifespan=lifespan,
-        openapi_url=(
-            f"{app_settings.api_prefix}/openapi.json" if docs_enabled else None
-        ),
+        openapi_url=(f"{app_settings.api_prefix}/openapi.json" if docs_enabled else None),
         docs_url=f"{app_settings.api_prefix}/docs" if docs_enabled else None,
         redoc_url=None,
     )
@@ -169,15 +215,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         correlation_id = request.headers.get("X-Correlation-Id") or str(uuid.uuid4())
         request.state.correlation_id = correlation_id
         origin_header = request.headers.get("origin")
-        normalized_origin = (
-            _normalize_origin(origin_header) if origin_header else None
-        )
-        request_origin = _normalize_origin(
-            f"{request.url.scheme}://{request.url.netloc}"
-        )
+        normalized_origin = _normalize_origin(origin_header) if origin_header else None
+        request_origin = _normalize_origin(f"{request.url.scheme}://{request.url.netloc}")
         cors_allowed = bool(
-            normalized_origin is not None
-            and normalized_origin in allowed_cors_origins
+            normalized_origin is not None and normalized_origin in allowed_cors_origins
         )
         same_origin = normalized_origin == request_origin
         origin_allowed = cors_allowed or same_origin
@@ -240,10 +281,34 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             media_type="application/problem+json",
         )
 
+    @app.exception_handler(StarletteHTTPException)
+    async def http_exception_handler(request: Request, exc: StarletteHTTPException) -> JSONResponse:
+        code, title, detail = _HTTP_PROBLEM_DEFAULTS.get(
+            exc.status_code,
+            (
+                f"http_{exc.status_code}",
+                "Error HTTP",
+                "No se pudo procesar la solicitud.",
+            ),
+        )
+        body = Problem(
+            type=f"https://goflex.local/problems/{code.replace('_', '-')}",
+            title=title,
+            status=exc.status_code,
+            code=code,
+            detail=detail,
+            instance=request.url.path,
+            correlation_id=_correlation_id(request),
+        )
+        return JSONResponse(
+            status_code=exc.status_code,
+            content=body.model_dump(exclude_none=True),
+            media_type="application/problem+json",
+            headers=exc.headers,
+        )
+
     @app.exception_handler(RequestValidationError)
-    async def validation_handler(
-        request: Request, exc: RequestValidationError
-    ) -> JSONResponse:
+    async def validation_handler(request: Request, exc: RequestValidationError) -> JSONResponse:
         errors = []
         for error in exc.errors():
             parts: list[str] = []
@@ -291,8 +356,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             status=500,
             code="internal_error",
             detail=(
-                "Ocurrio un error inesperado. "
-                "Contacte al administrador con el correlation_id."
+                "Ocurrio un error inesperado. " "Contacte al administrador con el correlation_id."
             ),
             instance=request.url.path,
             correlation_id=_correlation_id(request),

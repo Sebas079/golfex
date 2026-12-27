@@ -209,12 +209,16 @@ async def reset_user_password_endpoint(
     user_id: uuid.UUID,
     payload: AdminPasswordResetRequest,
     auth: UsersResetPasswordUser,
+    response: Response,
     uow: UnitOfWorkDep,
 ) -> UserRead:
     """RF-049..RF-054: temporal valida, revoca sesiones y exige cambio."""
-    return await reset_user_password(
+    result = await reset_user_password(
         uow,
         actor_id=auth.user.id,
         user_id=user_id,
         temporary_password=payload.temporary_password,
     )
+    response.headers["Cache-Control"] = "no-store"
+    response.headers["Pragma"] = "no-cache"
+    return result

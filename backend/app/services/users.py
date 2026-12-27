@@ -167,6 +167,10 @@ async def update_user(
     """RF-040, RF-045, RF-046: edita nombre visible y/o rol sin perder admin."""
     await uow.rollback()
     now = utcnow()
+    if role is not None and role != "admin":
+        # Serializa posibles degradaciones concurrentes de administradores
+        # antes de leer el objetivo y contar admins activos (RF-046).
+        await uow.users.lock_admin_mutations()
     target = await uow.users.lock_for_update(user_id)
     if target is None:
         await _reject(uow, user_id=actor_id, action="user_update", occurred_at=now)
@@ -211,6 +215,9 @@ async def deactivate_user(
     """RF-041, RF-043, RF-044, RF-046: desactiva sin borrar y revoca sesiones."""
     await uow.rollback()
     now = utcnow()
+    # Desactivar puede afectar a un admin: serializa contra degradaciones o
+    # desactivaciones concurrentes para proteger el último admin (RF-046).
+    await uow.users.lock_admin_mutations()
     target = await uow.users.lock_for_update(user_id)
     if target is None:
         await _reject(uow, user_id=actor_id, action="user_deactivate", occurred_at=now)
@@ -363,7 +370,8 @@ async def initialize_first_admin(
     expected = settings.platform_admin_token
     authorized = (
         bool(expected)
-        and platform_token is not None
+        and bool(expected.strip())
+        and bool(platform_token)
         and hmac.compare_digest(platform_token.encode("utf-8"), expected.encode("utf-8"))
     )
     if not authorized:

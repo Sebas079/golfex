@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+import logging
+
 import pytest
 from conftest import TEST_PASSWORD, create_user
 from sqlalchemy import select
 
 from app.db.models import AuthSession
+from app.main import RedactQueryStringFilter
 
 SECRET_VALUE = "valor-secreto-en-url-9931"
 
@@ -99,3 +102,52 @@ async def test_normal_query_parameters_are_allowed(ctx, auth_headers) -> None:
     assert body["items"] == []
     assert body["page"] == 1
     assert body["page_size"] == 20
+
+
+def test_access_log_filter_redacts_query_strings() -> None:
+    record = logging.LogRecord(
+        "uvicorn.access",
+        logging.INFO,
+        __file__,
+        1,
+        '%s - "%s %s HTTP/%s" %d',
+        (
+            "203.0.113.10:1234",
+            "POST",
+            f"/api/v1/auth/web/login?password={SECRET_VALUE}",
+            "1.1",
+            400,
+        ),
+        None,
+    )
+
+    assert RedactQueryStringFilter().filter(record) is True
+    message = record.getMessage()
+    assert SECRET_VALUE not in message
+    assert "/api/v1/auth/web/login?<redacted>" in message
+
+
+async def test_rejected_url_credentials_are_not_logged(ctx, caplog) -> None:
+    access_logger = logging.getLogger("uvicorn.access")
+    assert any(isinstance(item, RedactQueryStringFilter) for item in access_logger.filters)
+    with caplog.at_level(logging.INFO):
+        response = await ctx.client.get(
+            "/api/v1/packages",
+            params={"token": SECRET_VALUE},
+        )
+        access_logger.info(
+            '%s - "%s %s HTTP/%s" %d',
+            "203.0.113.10:1234",
+            "GET",
+            f"/api/v1/packages?token={SECRET_VALUE}",
+            "1.1",
+            response.status_code,
+        )
+
+    assert response.status_code == 400
+    assert SECRET_VALUE not in response.text
+    server_log = "\n".join(
+        record.getMessage() for record in caplog.records if record.name != "httpx"
+    )
+    assert SECRET_VALUE not in server_log
+    assert "?<redacted>" in server_log

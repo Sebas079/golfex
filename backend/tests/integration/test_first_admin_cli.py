@@ -195,6 +195,106 @@ def test_cli_password_prompt_mismatch_and_empty(
     assert "no puede estar vacia" in empty_output.err
 
 
+@pytest.mark.parametrize("token", ["", "   "])
+def test_cli_rejects_empty_or_blank_platform_token(
+    tmp_path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], token: str
+) -> None:
+    url = _database_url(tmp_path)
+    asyncio.run(_prepare_database(url))
+    settings = _settings(url, token=token)
+    _feed_stdin(monkeypatch, f"{PASSWORD}\n")
+
+    code = init_admin.main(
+        [
+            "--username",
+            "rootadmin",
+            "--display-name",
+            "Root Admin",
+            "--password-stdin",
+        ],
+        settings=settings,
+    )
+    output = capsys.readouterr()
+    assert code == 1
+    assert "platform_authorization_required" in output.err
+    assert PASSWORD not in output.out + output.err
+    assert "rootadmin" not in output.out + output.err
+    assert "Traceback" not in output.out + output.err
+
+    users, events = asyncio.run(_snapshot(url))
+    assert users == []
+    assert len(events) == 1
+    assert events[0].action == "first_admin_init"
+    assert events[0].result == "rejected"
+
+
+def test_cli_platform_token_stdin_rejects_wrong_token(
+    tmp_path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    url = _database_url(tmp_path)
+    asyncio.run(_prepare_database(url))
+    settings = _settings(url)
+    wrong_token = "token-presentado-incorrecto"
+    _feed_stdin(monkeypatch, f"{wrong_token}\n")
+    monkeypatch.setattr(init_admin.getpass, "getpass", lambda _prompt: PASSWORD)
+
+    code = init_admin.main(
+        [
+            "--username",
+            "rootadmin",
+            "--display-name",
+            "Root Admin",
+            "--platform-token-stdin",
+        ],
+        settings=settings,
+    )
+    output = capsys.readouterr()
+    assert code == 1
+    assert "platform_authorization_required" in output.err
+    assert wrong_token not in output.out + output.err
+    assert PLATFORM_TOKEN not in output.out + output.err
+    assert PASSWORD not in output.out + output.err
+    assert "rootadmin" not in output.out + output.err
+    assert "Traceback" not in output.out + output.err
+
+    users, events = asyncio.run(_snapshot(url))
+    assert users == []
+    assert len(events) == 1
+    assert events[0].result == "rejected"
+
+
+def test_cli_platform_token_stdin_authorizes_with_configured_secret(
+    tmp_path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    url = _database_url(tmp_path)
+    asyncio.run(_prepare_database(url))
+    settings = _settings(url)
+    _feed_stdin(monkeypatch, f"{PLATFORM_TOKEN}\n")
+    monkeypatch.setattr(init_admin.getpass, "getpass", lambda _prompt: PASSWORD)
+
+    code = init_admin.main(
+        [
+            "--username",
+            "rootadmin",
+            "--display-name",
+            "Root Admin",
+            "--platform-token-stdin",
+        ],
+        settings=settings,
+    )
+    output = capsys.readouterr()
+    assert code == 0
+    assert "Primer administrador inicializado." in output.out
+    assert output.err == ""
+    assert PLATFORM_TOKEN not in output.out + output.err
+    assert PASSWORD not in output.out + output.err
+    assert "rootadmin" not in output.out + output.err
+
+    users, events = asyncio.run(_snapshot(url))
+    assert [user.username for user in users] == ["rootadmin"]
+    assert [event.result for event in events] == ["success"]
+
+
 def test_cli_hides_unexpected_error_details(
     tmp_path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:

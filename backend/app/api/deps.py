@@ -5,6 +5,7 @@ from __future__ import annotations
 import uuid
 from collections.abc import AsyncIterator, Awaitable, Callable
 from dataclasses import dataclass
+from ipaddress import IPv4Address, IPv6Address, ip_address
 from typing import Annotated, Literal
 
 from fastapi import Depends, Request
@@ -53,11 +54,57 @@ def get_app_settings(request: Request) -> Settings:
     return request.app.state.settings
 
 
-def enforce_login_rate_limit(request: Request) -> None:
-    """RF-022/RF-024 (T-014): 30 intentos de login por minuto y por IP."""
-    limiter: LoginRateLimiter = request.app.state.login_rate_limiter
+def _parse_ip(value: str) -> IPv4Address | IPv6Address | None:
+    try:
+        return ip_address(value.strip())
+    except ValueError:
+        return None
+
+
+def resolve_client_ip(request: Request, settings: Settings) -> str:
+    """IP de cliente para el rate limit, confiando en proxies solo si están allowlisted.
+
+    Sin `GOFLEX_TRUSTED_PROXIES` se usa el peer del socket y se ignora por
+    completo `X-Forwarded-For` (no spoofeable). Si el peer inmediato es un
+    proxy de confianza, se recorre `X-Forwarded-For` de derecha a izquierda y
+    se toma el primer salto no confiable; un valor inválido descarta el header.
+    En producción (T-026) Nginx debe fijar la IP real y aplicar rate limit de
+    borde; el limitador local es por proceso.
+    """
     client = request.client
-    key = client.host if client is not None and client.host else "unknown"
+    peer_host = client.host if client is not None and client.host else "unknown"
+    networks = settings.parsed_trusted_proxies()
+    if not networks:
+        return peer_host
+    peer = _parse_ip(peer_host)
+    if peer is None or not any(peer in network for network in networks):
+        return peer_host
+
+    forwarded = request.headers.get("x-forwarded-for")
+    if not forwarded:
+        return peer_host
+    for raw in reversed(forwarded.split(",")):
+        candidate = _parse_ip(raw)
+        if candidate is None:
+            return peer_host
+        if any(candidate in network for network in networks):
+            continue
+        return str(candidate)
+    return peer_host
+
+
+def enforce_login_rate_limit(
+    request: Request,
+    settings: Annotated[Settings, Depends(get_app_settings)],
+) -> None:
+    """RF-022/RF-024 (T-014): 30 intentos de login por minuto y por IP.
+
+    Limitador en memoria por proceso, acotado; el borde compartido se cubre
+    en T-026/T-032 y la IP de cliente confiable se configura con
+    `GOFLEX_TRUSTED_PROXIES`.
+    """
+    limiter: LoginRateLimiter = request.app.state.login_rate_limiter
+    key = resolve_client_ip(request, settings)
     if not limiter.try_acquire(key):
         raise TooManyRequests()
 

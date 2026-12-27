@@ -52,12 +52,19 @@ _LOGIN_PROBLEM_RESPONSES = {
 }
 
 
+def _set_no_store(response: Response) -> None:
+    """Evita que proxies/navegadores cacheen respuestas con tokens o CSRF."""
+    response.headers["Cache-Control"] = "no-store"
+    response.headers["Pragma"] = "no-cache"
+
+
 def _set_session_cookies(
     response: Response,
     *,
     result: AuthSessionResult,
     settings: Settings,
 ) -> None:
+    _set_no_store(response)
     now = utcnow()
     access_max_age = max(1, int((result.access_token_expires_at - now).total_seconds()))
     refresh_max_age = max(1, int((result.absolute_expires_at - now).total_seconds()))
@@ -145,6 +152,7 @@ async def login_web_endpoint(
 )
 async def login_android_endpoint(
     payload: LoginRequest,
+    response: Response,
     uow: UnitOfWorkDep,
     settings: SettingsDep,
 ) -> TokenPairResponse:
@@ -155,6 +163,7 @@ async def login_android_endpoint(
         password=payload.password,
         channel="android",
     )
+    _set_no_store(response)
     return _android_response(result)
 
 
@@ -189,6 +198,7 @@ async def refresh_web_endpoint(
 )
 async def refresh_android_endpoint(
     payload: RefreshTokenRequest,
+    response: Response,
     uow: UnitOfWorkDep,
     settings: SettingsDep,
 ) -> TokenPairResponse:
@@ -199,6 +209,7 @@ async def refresh_android_endpoint(
         channel="android",
         csrf_token=None,
     )
+    _set_no_store(response)
     return _android_response(result)
 
 
@@ -214,6 +225,7 @@ async def logout_endpoint(
     settings: SettingsDep,
 ) -> None:
     await logout_session(uow, user_id=auth.user.id, session_id=auth.session_id)
+    _set_no_store(response)
     if auth.method == "cookie":
         _clear_session_cookies(response, settings)
 
@@ -236,5 +248,6 @@ async def change_password_endpoint(
         current_password=payload.current_password,
         new_password=payload.new_password,
     )
+    _set_no_store(response)
     if auth.method == "cookie":
         _clear_session_cookies(response, settings)

@@ -64,10 +64,7 @@ def test_normalize_username_trims_and_lowercases() -> None:
     ["ClaveSegura123!", "OtraClave#2026", "Abcdefghij1!"],
 )
 def test_password_policy_accepts_valid_passwords(password: str) -> None:
-    assert (
-        password_meets_policy(password, username="operador", display_name="Operador")
-        is True
-    )
+    assert password_meets_policy(password, username="operador", display_name="Operador") is True
 
 
 @pytest.mark.parametrize(
@@ -83,23 +80,16 @@ def test_password_policy_accepts_valid_passwords(password: str) -> None:
     ],
 )
 def test_password_policy_rejects_weak_passwords(password: str) -> None:
-    assert (
-        password_meets_policy(password, username="operador", display_name="Operador")
-        is False
-    )
+    assert password_meets_policy(password, username="operador", display_name="Operador") is False
 
 
 def test_password_policy_rejects_username_or_display_name() -> None:
     assert (
-        password_meets_policy(
-            "Password123!", username=" password123! ", display_name="Operador"
-        )
+        password_meets_policy("Password123!", username=" password123! ", display_name="Operador")
         is False
     )
     assert (
-        password_meets_policy(
-            "NombreClave1!", username="operador", display_name="nombreclave1!"
-        )
+        password_meets_policy("NombreClave1!", username="operador", display_name="nombreclave1!")
         is False
     )
 
@@ -185,3 +175,22 @@ def test_access_ttl_cannot_exceed_fifteen_minutes() -> None:
     with pytest.raises(ValidationError):
         _settings(access_token_ttl_seconds=901)
     assert _settings(access_token_ttl_seconds=900).access_token_ttl_seconds == 900
+
+
+def test_jwt_secret_requires_at_least_32_bytes() -> None:
+    with pytest.raises(ValidationError):
+        _settings(jwt_secret="x" * 16)
+    with pytest.raises(ValidationError):
+        _settings(jwt_secret="x" * 31)
+    assert _settings(jwt_secret="x" * 32).jwt_secret == "x" * 32
+
+
+@pytest.mark.parametrize("algorithm", ["HS256", "HS384", "HS512"])
+def test_jwt_algorithm_accepts_hmac_allowlist(algorithm: str) -> None:
+    assert _settings(jwt_algorithm=algorithm).jwt_algorithm == algorithm
+
+
+@pytest.mark.parametrize("algorithm", ["none", "HS123", "RS256", "ES256", ""])
+def test_jwt_algorithm_rejects_values_outside_allowlist(algorithm: str) -> None:
+    with pytest.raises(ValidationError):
+        _settings(jwt_algorithm=algorithm)

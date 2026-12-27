@@ -11,7 +11,7 @@ from collections.abc import Sequence
 from datetime import datetime
 from typing import Any, cast
 
-from sqlalchemy import Select, and_, func, or_, select, update
+from sqlalchemy import Select, and_, func, or_, select, text, update
 from sqlalchemy.engine import CursorResult
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -25,6 +25,10 @@ from app.db.models import (
     User,
 )
 from app.repositories.base import Repository
+
+# Clave constante del advisory lock transaccional que serializa mutaciones de
+# administradores en PostgreSQL (dentro del rango bigint).
+ADMIN_MUTATION_LOCK_ID = 0x606F666C6578
 
 
 class UserRepository(Repository):
@@ -54,6 +58,30 @@ class UserRepository(Repository):
         )
         return await self.session.scalar(
             select(User).where(User.id == user_id).execution_options(populate_existing=True)
+        )
+
+    async def lock_admin_mutations(self) -> None:
+        """Serializa mutaciones de rol/estado de administradores (RF-046).
+
+        Evita la carrera check-then-act de la protección del último admin en
+        PostgreSQL mediante `pg_advisory_xact_lock` (se libera al commit o
+        rollback). En SQLite se toma el write lock global con un `UPDATE`
+        no-op sobre las filas admin, compatible con el resto de la suite.
+        Debe invocarse como primera sentencia de la transacción de mutación.
+        """
+        bind = self.session.get_bind()
+        dialect_name = bind.dialect.name if bind is not None else ""
+        if dialect_name == "postgresql":
+            await self.session.execute(
+                text("SELECT pg_advisory_xact_lock(:lock_id)"),
+                {"lock_id": ADMIN_MUTATION_LOCK_ID},
+            )
+            return
+        await self.session.execute(
+            update(User)
+            .where(User.role == "admin")
+            .values(updated_at=User.updated_at)
+            .execution_options(synchronize_session=False)
         )
 
     async def get_many(self, user_ids: set[uuid.UUID]) -> dict[uuid.UUID, User]:

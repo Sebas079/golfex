@@ -1029,6 +1029,24 @@ async def test_initialize_first_admin_service_authorization_and_rules(ctx) -> No
     assert any(event.user_id is None and event.result == "rejected" for event in events)
 
 
+@pytest.mark.parametrize("configured", ["", "   "])
+async def test_initialize_first_admin_rejects_blank_configured_token(ctx, configured: str) -> None:
+    settings = ctx.settings.model_copy(update={"platform_admin_token": configured})
+    async with ctx.factory() as session:
+        with pytest.raises(PlatformAuthorizationRequired):
+            await initialize_first_admin(
+                UnitOfWork(session),
+                settings,
+                platform_token=configured,
+                username="rootadmin",
+                display_name="Root Admin",
+                password=PASSWORD,
+            )
+    assert await _user_count(ctx) == 0
+    events = await db_events(ctx, action="first_admin_init")
+    assert [event.result for event in events] == ["rejected"]
+
+
 async def test_security_events_are_utc_and_have_no_sensitive_data(ctx) -> None:
     admin, headers = await _admin_headers(ctx)
     target = await create_user(
