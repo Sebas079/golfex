@@ -1,7 +1,12 @@
 import { z } from "zod";
 
-/** Nombre de la cookie httpOnly que emitira SPEC-006. */
-export const TOKEN_COOKIE = "goflex_token";
+/** Cookies de sesión web emitidas por el backend (SPEC-006 RF-055). */
+export const ACCESS_COOKIE = "goflex_access";
+export const REFRESH_COOKIE = "goflex_refresh";
+/** Cookie httpOnly gestionada por el BFF para conservar el token CSRF. */
+export const CSRF_COOKIE = "goflex_csrf";
+/** Cabecera exigida por el backend en toda mutación con sesión de cookie (RF-056). */
+export const CSRF_HEADER = "X-CSRF-Token";
 
 const httpUrlSchema = z
   .string()
@@ -38,7 +43,8 @@ export function resolveBackendUrl(path: string, search = ""): string | null {
 
 /**
  * Token de desarrollo para el BFF. Nunca se expone al navegador y se
- * ignora en produccion. Se reemplaza por la cookie httpOnly de SPEC-006.
+ * ignora en produccion. Con SPEC-006 el acceso normal usa la cookie de
+ * sesion `goflex_access`; este token queda solo como respaldo local.
  */
 export function getDevToken(): string | null {
   if (process.env.NODE_ENV === "production") {

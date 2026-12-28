@@ -82,6 +82,41 @@ export const packagePageSchema = z.object({
   total: z.number().int(),
 });
 
+/** Contratos de acceso y sesion web de SPEC-006 (OpenAPI v2.0.0). */
+export const userRoleSchema = z.enum([
+  "operador",
+  "supervisor",
+  "repartidor",
+  "admin",
+]);
+
+export const authenticatedUserSchema = z.object({
+  id: z.string(),
+  username: z.string(),
+  display_name: z.string(),
+  role: userRoleSchema,
+  must_change_password: z.boolean(),
+});
+
+export const loginRequestSchema = z.object({
+  username: z
+    .string()
+    .trim()
+    .min(1, "Ingresá tu usuario.")
+    .max(64, "El usuario no puede superar los 64 caracteres."),
+  password: z
+    .string()
+    .min(1, "Ingresá tu contraseña.")
+    .max(128, "La contraseña no puede superar los 128 caracteres."),
+});
+
+export const webSessionResponseSchema = z.object({
+  user: authenticatedUserSchema,
+  access_token_expires_at: z.string(),
+  absolute_expires_at: z.string(),
+  csrf_token: z.string().min(1),
+});
+
 export type UserSummary = z.infer<typeof userSummarySchema>;
 export type ClientKind = z.infer<typeof clientKindSchema>;
 export type ReceptionSource = z.infer<typeof receptionSourceSchema>;
@@ -92,6 +127,10 @@ export type ReceptionResponse = z.infer<typeof receptionResponseSchema>;
 export type PackageDetail = z.infer<typeof packageDetailSchema>;
 export type ClientPage = z.infer<typeof clientPageSchema>;
 export type PackagePage = z.infer<typeof packagePageSchema>;
+export type UserRole = z.infer<typeof userRoleSchema>;
+export type AuthenticatedUser = z.infer<typeof authenticatedUserSchema>;
+export type LoginRequest = z.infer<typeof loginRequestSchema>;
+export type WebSessionResponse = z.infer<typeof webSessionResponseSchema>;
 
 /** Cuerpos de peticion definidos por el contrato (aun sin validar). */
 export interface ScanReceptionRequest {

@@ -24,6 +24,14 @@ describe("isAllowedRequest", () => {
     expect(isAllowedRequest("POST", "/receptions/manual")).toBe(true);
   });
 
+  it("permite las rutas de acceso y sesion web", () => {
+    expect(isAllowedRequest("POST", "/auth/web/login")).toBe(true);
+    expect(isAllowedRequest("POST", "/auth/web/refresh")).toBe(true);
+    expect(isAllowedRequest("POST", "/auth/logout")).toBe(true);
+    expect(isAllowedRequest("GET", "/auth/web/login")).toBe(false);
+    expect(isAllowedRequest("POST", "/auth/android/login")).toBe(false);
+  });
+
   it("permite consultar clientes y paquetes", () => {
     expect(isAllowedRequest("GET", "/clients")).toBe(true);
     expect(isAllowedRequest("GET", "/packages")).toBe(true);

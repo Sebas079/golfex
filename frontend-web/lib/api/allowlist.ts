@@ -15,6 +15,9 @@ interface AllowRule {
 }
 
 const ALLOW_RULES: readonly AllowRule[] = [
+  { method: "POST", pattern: /^\/auth\/web\/login$/ },
+  { method: "POST", pattern: /^\/auth\/web\/refresh$/ },
+  { method: "POST", pattern: /^\/auth\/logout$/ },
   { method: "POST", pattern: /^\/receptions\/scan$/ },
   { method: "POST", pattern: /^\/receptions\/manual$/ },
   { method: "GET", pattern: /^\/clients$/ },

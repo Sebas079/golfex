@@ -1,8 +1,11 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  loginRequestSchema,
   packageDetailSchema,
   receptionResponseSchema,
+  userRoleSchema,
+  webSessionResponseSchema,
 } from "@/lib/api/schemas";
 
 const USER = {
@@ -75,6 +78,86 @@ describe("receptionResponseSchema", () => {
       client: { ...CLIENT, client_kind: "premium" },
     });
     expect(parsed.success).toBe(false);
+  });
+});
+
+describe("loginRequestSchema", () => {
+  it("normaliza el username y exige usuario y contrasena", () => {
+    const valid = loginRequestSchema.safeParse({
+      username: "  admin  ",
+      password: "Clave#1234",
+    });
+    expect(valid.success).toBe(true);
+    if (valid.success) {
+      expect(valid.data.username).toBe("admin");
+      expect(valid.data.password).toBe("Clave#1234");
+    }
+
+    expect(
+      loginRequestSchema.safeParse({ username: "   ", password: "" }).success,
+    ).toBe(false);
+  });
+
+  it("rechaza valores fuera de los limites", () => {
+    expect(
+      loginRequestSchema.safeParse({
+        username: "u".repeat(65),
+        password: "Clave#1234",
+      }).success,
+    ).toBe(false);
+    expect(
+      loginRequestSchema.safeParse({
+        username: "admin",
+        password: "p".repeat(129),
+      }).success,
+    ).toBe(false);
+  });
+});
+
+describe("webSessionResponseSchema", () => {
+  const SESSION = {
+    user: {
+      id: "1a2b3c4d-5e6f-4071-8293-a4b5c6d7e8f9",
+      username: "admin",
+      display_name: "Admin General",
+      role: "admin",
+      must_change_password: false,
+    },
+    access_token_expires_at: "2026-12-27T12:15:00.000Z",
+    absolute_expires_at: "2027-01-03T12:00:00.000Z",
+    csrf_token: "csrf-opaco",
+  };
+
+  it("acepta los cuatro roles del contrato", () => {
+    for (const role of ["operador", "supervisor", "repartidor", "admin"]) {
+      expect(userRoleSchema.safeParse(role).success).toBe(true);
+    }
+  });
+
+  it("acepta una sesion web valida", () => {
+    const parsed = webSessionResponseSchema.safeParse(SESSION);
+    expect(parsed.success).toBe(true);
+    if (parsed.success) {
+      expect(parsed.data.user.must_change_password).toBe(false);
+    }
+  });
+
+  it("rechaza roles desconocidos y sesiones sin CSRF", () => {
+    expect(
+      webSessionResponseSchema.safeParse({
+        ...SESSION,
+        user: { ...SESSION.user, role: "auditor" },
+      }).success,
+    ).toBe(false);
+    expect(
+      webSessionResponseSchema.safeParse({ ...SESSION, csrf_token: "" }).success,
+    ).toBe(false);
+    expect(
+      webSessionResponseSchema.safeParse({
+        ...SESSION,
+        user: { ...SESSION.user, must_change_password: "no" },
+      }).success,
+    ).toBe(false);
   });
 });
 
