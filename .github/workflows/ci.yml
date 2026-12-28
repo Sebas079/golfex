@@ -1,0 +1,66 @@
+name: CI (SPEC-006 T-027)
+
+on:
+  pull_request:
+  push:
+    branches: [main, staging]
+
+jobs:
+  backend:
+    name: Backend (pytest, cobertura, ruff, SAST, pip-audit)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: backend/pyproject.toml
+      - name: Instalar backend (dev) + herramientas de seguridad
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install "./backend[dev]" pip-audit bandit
+      - name: Lint (ruff)
+        run: ruff check backend/app backend/tests
+        working-directory: .
+      - name: Tests + cobertura ≥ 80%
+        run: python -m pytest -q
+        working-directory: backend
+      - name: SAST (bandit)
+        run: bandit -r backend/app -ll -q
+      - name: Auditoría de dependencias (pip-audit)
+        run: pip-audit
+
+  frontend:
+    name: Frontend web (tests, typecheck, lint)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: frontend-web/package-lock.json
+      - name: Instalar dependencias
+        run: npm ci
+        working-directory: frontend-web
+      - name: Tests (Vitest)
+        run: npm test
+        working-directory: frontend-web
+      - name: Typecheck (TypeScript strict)
+        run: npm run typecheck
+        working-directory: frontend-web
+      - name: Lint (ESLint)
+        run: npm run lint
+        working-directory: frontend-web
+
+  secrets:
+    name: Escaneo de secretos (gitleaks)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
