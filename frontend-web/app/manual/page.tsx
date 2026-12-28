@@ -9,7 +9,7 @@ export const metadata: Metadata = {
 
 export default function ManualPage() {
   return (
-    <PortalShell>
+    <PortalShell allowedRoles={["operador", "supervisor"]}>
       <div className="space-y-6">
         <header className="space-y-1">
           <h1 className="text-2xl font-semibold text-content-primary">

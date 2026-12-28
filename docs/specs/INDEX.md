@@ -5,4 +5,4 @@
 |------|--------|--------|----------|-------|
 | SPEC-001-recepcion-y-escaneo | approved | 21/22 | 95% | @architect-agent |
 | SPEC-002-clasificacion-y-ubicacion | approved | 0/27 | 0% | @architect-agent |
-| SPEC-006-acceso-y-roles | approved | 23/34 | 67% | @architect-agent |
+| SPEC-006-acceso-y-roles | approved | 26/34 | 76% | @architect-agent |

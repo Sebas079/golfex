@@ -32,6 +32,19 @@ describe("isAllowedRequest", () => {
     expect(isAllowedRequest("POST", "/auth/android/login")).toBe(false);
   });
 
+  it("permite contraseña propia y gestión de usuarios (T-018/T-019)", () => {
+    expect(isAllowedRequest("PUT", "/auth/password")).toBe(true);
+    expect(isAllowedRequest("GET", "/users")).toBe(true);
+    expect(isAllowedRequest("POST", "/users")).toBe(true);
+    expect(isAllowedRequest("PATCH", `/users/${PACKAGE_ID}`)).toBe(true);
+    expect(isAllowedRequest("POST", `/users/${PACKAGE_ID}/activate`)).toBe(true);
+    expect(isAllowedRequest("POST", `/users/${PACKAGE_ID}/deactivate`)).toBe(true);
+    expect(isAllowedRequest("POST", `/users/${PACKAGE_ID}/unlock`)).toBe(true);
+    expect(isAllowedRequest("POST", `/users/${PACKAGE_ID}/reset-password`)).toBe(true);
+    expect(isAllowedRequest("DELETE", `/users/${PACKAGE_ID}`)).toBe(false);
+    expect(isAllowedRequest("PATCH", "/users/no-es-uuid")).toBe(false);
+  });
+
   it("permite consultar clientes y paquetes", () => {
     expect(isAllowedRequest("GET", "/clients")).toBe(true);
     expect(isAllowedRequest("GET", "/packages")).toBe(true);

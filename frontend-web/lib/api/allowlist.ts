@@ -10,7 +10,7 @@ const UUID_PATTERN =
   "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}";
 
 interface AllowRule {
-  readonly method: "GET" | "POST";
+  readonly method: "GET" | "POST" | "PUT" | "PATCH";
   readonly pattern: RegExp;
 }
 
@@ -18,6 +18,29 @@ const ALLOW_RULES: readonly AllowRule[] = [
   { method: "POST", pattern: /^\/auth\/web\/login$/ },
   { method: "POST", pattern: /^\/auth\/web\/refresh$/ },
   { method: "POST", pattern: /^\/auth\/logout$/ },
+  { method: "PUT", pattern: /^\/auth\/password$/ },
+  { method: "GET", pattern: /^\/users$/ },
+  { method: "POST", pattern: /^\/users$/ },
+  {
+    method: "PATCH",
+    pattern: new RegExp(`^/users/${UUID_PATTERN}$`),
+  },
+  {
+    method: "POST",
+    pattern: new RegExp(`^/users/${UUID_PATTERN}/activate$`),
+  },
+  {
+    method: "POST",
+    pattern: new RegExp(`^/users/${UUID_PATTERN}/deactivate$`),
+  },
+  {
+    method: "POST",
+    pattern: new RegExp(`^/users/${UUID_PATTERN}/unlock$`),
+  },
+  {
+    method: "POST",
+    pattern: new RegExp(`^/users/${UUID_PATTERN}/reset-password$`),
+  },
   { method: "POST", pattern: /^\/receptions\/scan$/ },
   { method: "POST", pattern: /^\/receptions\/manual$/ },
   { method: "GET", pattern: /^\/clients$/ },

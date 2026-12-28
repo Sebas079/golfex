@@ -7,15 +7,21 @@ import {
   setCsrfToken,
 } from "@/lib/api/session";
 import type {
+  AdminPasswordResetRequest,
   AssociateExternalClientRequest,
   AssociateExistingClientRequest,
+  ChangePasswordRequest,
   ClientPage,
+  CreateUserRequest,
   LoginRequest,
   ManualReceptionRequest,
   PackageDetail,
   PackagePage,
   ReceptionResponse,
   ScanReceptionRequest,
+  UpdateUserRequest,
+  UserPage,
+  UserRead,
   WebSessionResponse,
 } from "@/lib/api/schemas";
 import {
@@ -23,6 +29,8 @@ import {
   packageDetailSchema,
   packagePageSchema,
   receptionResponseSchema,
+  userPageSchema,
+  userReadSchema,
   webSessionResponseSchema,
 } from "@/lib/api/schemas";
 import { CSRF_HEADER } from "@/lib/env";
@@ -155,6 +163,14 @@ function jsonInit(body: unknown): RequestInit {
   };
 }
 
+function jsonInitWithMethod(method: string, body: unknown): RequestInit {
+  return {
+    method,
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(body),
+  };
+}
+
 function query(params: Record<string, string | number | undefined>): string {
   const search = new URLSearchParams();
   for (const [key, value] of Object.entries(params)) {
@@ -234,6 +250,84 @@ export async function logoutWeb(): Promise<ApiResult<null>> {
     setCsrfToken(null);
   }
   return result;
+}
+
+/**
+ * Cambia la contraseña propia (PUT /auth/password). El backend valida la
+ * política y la contraseña actual, revoca todas las sesiones y expira las
+ * cookies; acá solo se limpia el token CSRF en memoria (T-018).
+ */
+export async function changeOwnPassword(
+  body: ChangePasswordRequest,
+): Promise<ApiResult<null>> {
+  const result = await requestNoContent(
+    "/auth/password",
+    jsonInitWithMethod("PUT", body),
+  );
+  if (result.ok) {
+    setCsrfToken(null);
+  }
+  return result;
+}
+
+/* -------------------------------------------------------------------------- */
+/* Gestión de usuarios por admin (SPEC-006 T-019)                              */
+/* -------------------------------------------------------------------------- */
+
+export function fetchUsers(
+  params: { page?: number; page_size?: number } = {},
+): Promise<ApiResult<UserPage>> {
+  return request(`/users${query(params)}`, { method: "GET" }, userPageSchema);
+}
+
+export function createUser(body: CreateUserRequest): Promise<ApiResult<UserRead>> {
+  return request("/users", jsonInit(body), userReadSchema);
+}
+
+export function updateUser(
+  userId: string,
+  body: UpdateUserRequest,
+): Promise<ApiResult<UserRead>> {
+  return request(
+    `/users/${encodeURIComponent(userId)}`,
+    jsonInitWithMethod("PATCH", body),
+    userReadSchema,
+  );
+}
+
+export function activateUser(userId: string): Promise<ApiResult<UserRead>> {
+  return request(
+    `/users/${encodeURIComponent(userId)}/activate`,
+    { method: "POST" },
+    userReadSchema,
+  );
+}
+
+export function deactivateUser(userId: string): Promise<ApiResult<UserRead>> {
+  return request(
+    `/users/${encodeURIComponent(userId)}/deactivate`,
+    { method: "POST" },
+    userReadSchema,
+  );
+}
+
+export function unlockUser(userId: string): Promise<ApiResult<UserRead>> {
+  return request(
+    `/users/${encodeURIComponent(userId)}/unlock`,
+    { method: "POST" },
+    userReadSchema,
+  );
+}
+
+export function resetUserPassword(
+  userId: string,
+  body: AdminPasswordResetRequest,
+): Promise<ApiResult<UserRead>> {
+  return request(
+    `/users/${encodeURIComponent(userId)}/reset-password`,
+    jsonInit(body),
+    userReadSchema,
+  );
 }
 
 /* -------------------------------------------------------------------------- */

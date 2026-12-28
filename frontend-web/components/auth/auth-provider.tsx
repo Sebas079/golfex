@@ -46,6 +46,8 @@ export interface AuthContextValue {
   readonly sessionMessage: string | null;
   login(username: string, password: string): Promise<ApiResult<WebSessionResponse>>;
   logout(): Promise<ApiResult<null>>;
+  /** Tras un cambio de contraseña exitoso: el backend revocó las sesiones. */
+  completePasswordChange(): void;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -203,7 +205,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         expirationHandledRef.current = false;
         lastRefreshAtRef.current = Date.now();
         setState({ status: "authenticated", session: result.data, message: null });
-        router.replace("/scan");
+        // Con cambio obligatorio solo se permite cambiar la contraseña (T-018).
+        router.replace(
+          result.data.user.must_change_password ? "/change-password" : "/scan",
+        );
       }
       return result;
     },
@@ -241,6 +246,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return result;
   }, [router, state]);
 
+  const completePasswordChange = useCallback((): void => {
+    revisionRef.current += 1;
+    expirationHandledRef.current = false;
+    setCsrfToken(null);
+    setState({
+      status: "anonymous",
+      session: null,
+      message: AUTH_MESSAGES.passwordChanged,
+    });
+    router.replace("/login");
+  }, [router]);
+
   const value = useMemo<AuthContextValue>(
     () => ({
       status: state.status,
@@ -248,8 +265,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       sessionMessage: state.message,
       login,
       logout,
+      completePasswordChange,
     }),
-    [state, login, logout],
+    [state, login, logout, completePasswordChange],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

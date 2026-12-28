@@ -117,6 +117,27 @@ export const webSessionResponseSchema = z.object({
   csrf_token: z.string().min(1),
 });
 
+/** Usuario administrado (RF-039: sin hashes, tokens ni sesiones). */
+export const userReadSchema = z.object({
+  id: z.string(),
+  username: z.string(),
+  display_name: z.string(),
+  role: userRoleSchema,
+  is_active: z.boolean(),
+  must_change_password: z.boolean(),
+  is_locked: z.boolean(),
+  locked_until: z.string().nullable(),
+  created_at: z.string(),
+  updated_at: z.string(),
+});
+
+export const userPageSchema = z.object({
+  items: z.array(userReadSchema),
+  page: z.number().int(),
+  page_size: z.number().int(),
+  total: z.number().int(),
+});
+
 export type UserSummary = z.infer<typeof userSummarySchema>;
 export type ClientKind = z.infer<typeof clientKindSchema>;
 export type ReceptionSource = z.infer<typeof receptionSourceSchema>;
@@ -131,6 +152,30 @@ export type UserRole = z.infer<typeof userRoleSchema>;
 export type AuthenticatedUser = z.infer<typeof authenticatedUserSchema>;
 export type LoginRequest = z.infer<typeof loginRequestSchema>;
 export type WebSessionResponse = z.infer<typeof webSessionResponseSchema>;
+export type UserRead = z.infer<typeof userReadSchema>;
+export type UserPage = z.infer<typeof userPageSchema>;
+
+/** Cuerpos de las operaciones de gestión de usuarios y contraseña propia. */
+export interface ChangePasswordRequest {
+  current_password: string;
+  new_password: string;
+}
+
+export interface CreateUserRequest {
+  username: string;
+  display_name: string;
+  role: UserRole;
+  initial_password: string;
+}
+
+export interface UpdateUserRequest {
+  display_name?: string;
+  role?: UserRole;
+}
+
+export interface AdminPasswordResetRequest {
+  temporary_password: string;
+}
 
 /** Cuerpos de peticion definidos por el contrato (aun sin validar). */
 export interface ScanReceptionRequest {

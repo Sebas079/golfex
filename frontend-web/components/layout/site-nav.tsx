@@ -3,11 +3,26 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
-const NAV_ITEMS = [
-  { href: "/scan", label: "Escanear" },
-  { href: "/manual", label: "Carga manual" },
-  { href: "/packages", label: "Paquetes" },
-] as const;
+import { useAuth } from "@/components/auth/auth-provider";
+import type { UserRole } from "@/lib/api/schemas";
+
+interface NavItem {
+  readonly href: string;
+  readonly label: string;
+  readonly roles: readonly UserRole[];
+}
+
+/**
+ * Navegación según el rol (SPEC-006 T-020, matriz de permisos de la spec):
+ * depósito solo `operador`/`supervisor`; usuarios solo `admin`. El servidor
+ * revalida cada petición; acá solo se ocultan las rutas no permitidas.
+ */
+const NAV_ITEMS: readonly NavItem[] = [
+  { href: "/scan", label: "Escanear", roles: ["operador", "supervisor"] },
+  { href: "/manual", label: "Carga manual", roles: ["operador", "supervisor"] },
+  { href: "/packages", label: "Paquetes", roles: ["operador", "supervisor"] },
+  { href: "/users", label: "Usuarios", roles: ["admin"] },
+];
 
 /**
  * Navegacion principal con indicador de pagina activa (DESIGN_SYSTEM.md §3.1:
@@ -15,10 +30,22 @@ const NAV_ITEMS = [
  */
 export function SiteNav() {
   const pathname = usePathname();
+  const { session } = useAuth();
+  const role = session?.user.role;
+
+  if (session?.user.must_change_password) {
+    return null;
+  }
+  const items = NAV_ITEMS.filter(
+    (item) => role !== undefined && item.roles.includes(role),
+  );
+  if (items.length === 0) {
+    return null;
+  }
 
   return (
     <nav aria-label="Principal" className="flex gap-1 text-sm">
-      {NAV_ITEMS.map((item) => {
+      {items.map((item) => {
         const active = pathname === item.href;
         return (
           <Link

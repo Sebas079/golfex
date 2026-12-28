@@ -13,6 +13,8 @@ export const AUTH_MESSAGES = {
     "Se excedió el límite de intentos. Esperá un minuto antes de volver a intentar.",
   sessionExpired:
     "Tu sesión expiró o fue revocada. Iniciá sesión nuevamente.",
+  passwordChanged:
+    "Contraseña actualizada. Iniciá sesión nuevamente con tu nueva contraseña.",
   csrfInvalid:
     "La operación requiere un token de seguridad válido. Recargá la página e intentá de nuevo.",
   forbidden: "No tenés permiso para realizar esta operación.",

@@ -68,10 +68,18 @@ const ANONYMOUS: ApiResult<WebSessionResponse> = {
   problem: { code: "refresh_token_invalid" },
 };
 
-function renderShell(children: ReactNode = <p>Contenido del portal</p>) {
+const OPERADOR_SESSION: WebSessionResponse = {
+  ...SESSION,
+  user: { ...SESSION.user, username: "operador", role: "operador" },
+};
+
+function renderShell(
+  children: ReactNode = <p>Contenido del portal</p>,
+  allowedRoles?: readonly ("operador" | "supervisor" | "repartidor" | "admin")[],
+) {
   return render(
     <AuthProvider>
-      <PortalShell>{children}</PortalShell>
+      <PortalShell allowedRoles={allowedRoles}>{children}</PortalShell>
     </AuthProvider>,
   );
 }
@@ -103,8 +111,8 @@ describe("PortalShell", () => {
     ).toBeInTheDocument();
   });
 
-  it("muestra navegacion, usuario y cierre de sesion con sesion valida", async () => {
-    refreshMock.mockResolvedValue({ ok: true, status: 200, data: SESSION });
+  it("muestra navegacion de deposito, usuario y cierre de sesion para operador", async () => {
+    refreshMock.mockResolvedValue({ ok: true, status: 200, data: OPERADOR_SESSION });
     renderShell();
 
     expect(
@@ -117,11 +125,52 @@ describe("PortalShell", () => {
     );
     expect(within(nav).getByRole("link", { name: "Carga manual" })).toBeInTheDocument();
     expect(within(nav).getByRole("link", { name: "Paquetes" })).toBeInTheDocument();
+    expect(within(nav).queryByRole("link", { name: "Usuarios" })).not.toBeInTheDocument();
     expect(screen.getByText("Admin General")).toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: "Cerrar sesión" }),
     ).toBeInTheDocument();
     expect(replaceMock).not.toHaveBeenCalled();
+  });
+
+  it("muestra solo Usuarios en la navegacion para admin (T-020)", async () => {
+    refreshMock.mockResolvedValue({ ok: true, status: 200, data: SESSION });
+    renderShell();
+
+    expect(
+      await screen.findByText("Contenido del portal"),
+    ).toBeInTheDocument();
+    const nav = screen.getByRole("navigation", { name: "Principal" });
+    expect(within(nav).getByRole("link", { name: "Usuarios" })).toBeInTheDocument();
+    expect(within(nav).queryByRole("link", { name: "Escanear" })).not.toBeInTheDocument();
+  });
+
+  it("oculta el contenido cuando el rol no esta permitido (T-020)", async () => {
+    refreshMock.mockResolvedValue({ ok: true, status: 200, data: OPERADOR_SESSION });
+    renderShell(<p>Contenido del portal</p>, ["admin"]);
+
+    expect(
+      await screen.findByText("Acceso denegado"),
+    ).toBeInTheDocument();
+    expect(screen.getByText(AUTH_MESSAGES.forbidden)).toBeInTheDocument();
+    expect(screen.queryByText("Contenido del portal")).not.toBeInTheDocument();
+  });
+
+  it("redirige al cambio de contraseña cuando hay cambio pendiente (T-018)", async () => {
+    refreshMock.mockResolvedValue({
+      ok: true,
+      status: 200,
+      data: {
+        ...OPERADOR_SESSION,
+        user: { ...OPERADOR_SESSION.user, must_change_password: true },
+      },
+    });
+    renderShell();
+
+    await waitFor(() =>
+      expect(replaceMock).toHaveBeenCalledWith("/change-password"),
+    );
+    expect(screen.queryByText("Contenido del portal")).not.toBeInTheDocument();
   });
 
   it("redirige al login cuando no hay sesion", async () => {

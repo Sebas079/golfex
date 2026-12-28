@@ -30,7 +30,7 @@ type LoginState =
  */
 export function LoginForm() {
   const router = useRouter();
-  const { status, sessionMessage, login } = useAuth();
+  const { status, session, sessionMessage, login } = useAuth();
   const usernameRef = useRef<HTMLInputElement>(null);
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
@@ -45,9 +45,11 @@ export function LoginForm() {
 
   useEffect(() => {
     if (status === "authenticated") {
-      router.replace("/scan");
+      router.replace(
+        session?.user.must_change_password ? "/change-password" : "/scan",
+      );
     }
-  }, [status, router]);
+  }, [status, session, router]);
 
   function clearFieldError(field: keyof LoginFieldErrors): void {
     setErrors((current) => {
