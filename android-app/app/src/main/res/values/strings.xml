@@ -2,13 +2,30 @@
 <resources>
     <string name="app_name">GoFlex Depósito</string>
 
-    <!-- Arranque / configuración -->
-    <string name="setup_title">Conectar con el depósito</string>
-    <string name="setup_subtitle">Ingresá la URL del servidor y el token de acceso del operador.</string>
-    <string name="setup_base_url">URL de la API</string>
-    <string name="setup_token">Token de acceso</string>
-    <string name="setup_token_hint">Se guarda cifrado en este dispositivo</string>
-    <string name="setup_action">Guardar y escanear</string>
+    <!-- Inicio de sesión (SPEC-006) -->
+    <string name="login_title">Iniciar sesión</string>
+    <string name="login_subtitle">Ingresá con tu usuario y contraseña del depósito.</string>
+    <string name="login_base_url">URL de la API</string>
+    <string name="login_username">Usuario</string>
+    <string name="login_password">Contraseña</string>
+    <string name="login_show">Ver</string>
+    <string name="login_hide">Ocultar</string>
+    <string name="login_action">Iniciar sesión</string>
+    <string name="login_dev_toggle">Modo desarrollo local</string>
+    <string name="login_dev_token">Token de desarrollo</string>
+    <string name="login_dev_hint">Solo en builds de desarrollo; el servidor local debe aceptar GOFLEX_DEV_ACCESS_TOKEN.</string>
+    <string name="login_dev_action">Conectar con token local</string>
+    <string name="login_footer">Las credenciales se envían al servidor configurado y los tokens se guardan cifrados en este dispositivo.</string>
+
+    <!-- Cambio de contraseña -->
+    <string name="password_title">Cambiar contraseña</string>
+    <string name="password_current">Contraseña actual</string>
+    <string name="password_new">Nueva contraseña</string>
+    <string name="password_confirm">Confirmar nueva contraseña</string>
+    <string name="password_policy_hint">Entre 12 y 128 caracteres, con minúscula, mayúscula, número y carácter especial.</string>
+    <string name="password_action">Cambiar contraseña</string>
+    <string name="password_cancel">Volver</string>
+    <string name="password_logout">Cerrar sesión</string>
 
     <!-- Escaneo -->
     <string name="scan_title">Recepción</string>
@@ -23,7 +40,8 @@
     <string name="scan_permission_body">GoFlex necesita la cámara para leer el QR de los paquetes.</string>
     <string name="scan_permission_action">Permitir cámara</string>
     <string name="scan_permission_settings">Abrir ajustes</string>
-    <string name="scan_sign_out">Cambiar token</string>
+    <string name="scan_sign_out">Salir</string>
+    <string name="scan_change_password">Cambiar contraseña</string>
 
     <!-- Resultado -->
     <string name="result_title">Ingreso registrado</string>

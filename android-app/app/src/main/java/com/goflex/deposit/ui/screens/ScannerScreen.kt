@@ -54,6 +54,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import com.goflex.deposit.R
+import com.goflex.deposit.data.auth.AuthUser
 import com.goflex.deposit.domain.QrParseResult
 import com.goflex.deposit.domain.QrParser
 import com.goflex.deposit.ui.CameraPreview
@@ -66,8 +67,11 @@ import com.goflex.deposit.ui.theme.GoFlexCyanLight
 @Composable
 fun ScannerScreen(
     busy: Boolean,
+    user: AuthUser?,
+    devToken: Boolean,
     onQr: (String) -> Unit,
     onSignOut: () -> Unit,
+    onChangePassword: () -> Unit,
 ) {
     val context = LocalContext.current
     var granted by remember { mutableStateOf(context.hasCameraPermission()) }
@@ -175,6 +179,27 @@ fun ScannerScreen(
                     Icon(Icons.Filled.Edit, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
                     Text(stringResource(R.string.scan_manual), style = MaterialTheme.typography.labelLarge)
+                }
+                if (!devToken && user != null) {
+                    Spacer(Modifier.height(4.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(
+                            text = "${user.displayName} · ${user.role}",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.weight(1f),
+                        )
+                        TextButton(
+                            onClick = onChangePassword,
+                            enabled = !busy,
+                        ) {
+                            Text(stringResource(R.string.scan_change_password))
+                        }
+                    }
                 }
             }
         }

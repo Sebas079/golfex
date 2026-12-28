@@ -5,10 +5,10 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.goflex.deposit.data.ReceptionRepository
 import com.goflex.deposit.data.ScanOutcome
-import com.goflex.deposit.data.SecureStore
 import com.goflex.deposit.data.api.Problem
 import com.goflex.deposit.data.api.ReceptionResponse
 import com.goflex.deposit.data.api.ScanRequest
+import com.goflex.deposit.data.auth.AuthRepository
 import com.goflex.deposit.di.ServiceLocator
 import com.goflex.deposit.domain.QrParseResult
 import com.goflex.deposit.domain.QrParser
@@ -37,12 +37,10 @@ sealed interface ScanUiState {
 
 class ScanViewModel(
     private val repository: ReceptionRepository,
-    private val store: SecureStore,
+    private val authRepository: AuthRepository,
 ) : ViewModel() {
 
-    private val _state = MutableStateFlow<ScanUiState>(
-        if (store.isConfigured) ScanUiState.Ready() else ScanUiState.NeedsSetup(),
-    )
+    private val _state = MutableStateFlow<ScanUiState>(ScanUiState.Ready())
     val state: StateFlow<ScanUiState> = _state.asStateFlow()
 
     private var lastRaw: String? = null
@@ -50,6 +48,13 @@ class ScanViewModel(
 
     /** Evita reenviar el mismo frame mientras la camara sigue apuntando al QR. */
     private val scanCooldownMs = 2_500L
+
+    /** Al comenzar una sesion nueva no se arrastran resultados ni errores. */
+    fun resetForSession() {
+        lastRaw = null
+        lastScanAt = 0L
+        _state.value = ScanUiState.Ready()
+    }
 
     fun onQrDetected(raw: String) {
         val current = _state.value
@@ -64,18 +69,6 @@ class ScanViewModel(
             is QrParseResult.Invalid -> _state.value = ScanUiState.Error(parsed.message)
             is QrParseResult.Valid -> submit(parsed.payload, confirmDuplicate = false)
         }
-    }
-
-    fun saveSetup(baseUrl: String, token: String): String? {
-        val normalized = baseUrl.trim()
-        if (!normalized.startsWith("http://") && !normalized.startsWith("https://")) {
-            return "La URL debe empezar con http:// o https://."
-        }
-        if (token.isBlank()) return "Ingresá el token de acceso."
-        store.save(normalized, token)
-        lastRaw = null
-        _state.value = ScanUiState.Ready()
-        return null
     }
 
     fun confirmDuplicate() {
@@ -96,11 +89,6 @@ class ScanViewModel(
         _state.value = ScanUiState.Ready()
     }
 
-    fun signOut() {
-        store.clearToken()
-        _state.value = ScanUiState.NeedsSetup()
-    }
-
     private fun submit(payload: ScanRequest, confirmDuplicate: Boolean) {
         if (!canSubmit(_state.value)) return
         _state.value = ScanUiState.Ready(busy = true)
@@ -116,16 +104,34 @@ class ScanViewModel(
                 }
 
                 is ScanOutcome.Failure -> {
-                    if (outcome.unauthorized) {
-                        store.clearToken()
-                        _state.value = ScanUiState.NeedsSetup(outcome.message)
-                    } else {
-                        _state.value = ScanUiState.Error(
-                            message = outcome.message,
-                            pending = payload,
-                            confirmDuplicate = confirmDuplicate,
-                            retryable = outcome.retryable,
-                        )
+                    when {
+                        outcome.unauthorized -> {
+                            // La sesion expiro o fue revocada: la app vuelve al
+                            // login con aviso y sin reintentar en loop (T-023).
+                            authRepository.handleUnauthorized()
+                            _state.value = ScanUiState.Ready()
+                        }
+
+                        outcome.forbidden -> {
+                            // RF-032/RF-051: permiso denegado o cambio de
+                            // contraseña pendiente; no se modifica ningun dato.
+                            authRepository.handleForbidden()
+                            _state.value = ScanUiState.Error(
+                                message = outcome.message,
+                                pending = payload,
+                                confirmDuplicate = confirmDuplicate,
+                                retryable = false,
+                            )
+                        }
+
+                        else -> {
+                            _state.value = ScanUiState.Error(
+                                message = outcome.message,
+                                pending = payload,
+                                confirmDuplicate = confirmDuplicate,
+                                retryable = outcome.retryable,
+                            )
+                        }
                     }
                 }
             }
@@ -148,7 +154,7 @@ class ScanViewModelFactory : ViewModelProvider.Factory {
     override fun <T : ViewModel> create(modelClass: Class<T>): T {
         return ScanViewModel(
             repository = ServiceLocator.receptionRepository,
-            store = ServiceLocator.secureStore,
+            authRepository = ServiceLocator.authRepository,
         ) as T
     }
 }

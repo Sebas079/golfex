@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
@@ -35,22 +36,27 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.goflex.deposit.R
+import com.goflex.deposit.ui.AuthUiState
 import com.goflex.deposit.ui.components.BrandWordmark
 import com.goflex.deposit.ui.components.GoFlexPrimaryButton
 import com.goflex.deposit.ui.components.WarningBanner
 import com.goflex.deposit.ui.theme.GoFlexAmber
+import com.goflex.deposit.ui.theme.GoFlexCyanLight
 import com.goflex.deposit.ui.theme.TextSecondaryDark
 
 @Composable
-fun SetupScreen(
-    initialBaseUrl: String,
-    notice: String?,
-    onSave: (baseUrl: String, token: String) -> String?,
+fun LoginScreen(
+    state: AuthUiState.Login,
+    onLogin: (baseUrl: String, username: String, password: String) -> Unit,
+    onDevToken: (baseUrl: String, token: String) -> Unit,
 ) {
-    var baseUrl by rememberSaveable { mutableStateOf(initialBaseUrl) }
-    var token by rememberSaveable { mutableStateOf("") }
-    var showToken by rememberSaveable { mutableStateOf(false) }
-    var error by rememberSaveable { mutableStateOf<String?>(null) }
+    var baseUrl by rememberSaveable { mutableStateOf(state.baseUrl) }
+    var username by rememberSaveable { mutableStateOf("") }
+    var password by rememberSaveable { mutableStateOf("") }
+    var showPassword by rememberSaveable { mutableStateOf(false) }
+
+    var showDevMode by rememberSaveable { mutableStateOf(false) }
+    var devToken by rememberSaveable { mutableStateOf("") }
 
     Column(
         modifier = Modifier
@@ -77,21 +83,21 @@ fun SetupScreen(
         Spacer(Modifier.height(28.dp))
 
         Text(
-            text = stringResource(R.string.setup_title),
+            text = stringResource(R.string.login_title),
             style = MaterialTheme.typography.headlineSmall,
             textAlign = TextAlign.Center,
         )
         Spacer(Modifier.height(6.dp))
         Text(
-            text = stringResource(R.string.setup_subtitle),
+            text = stringResource(R.string.login_subtitle),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
         )
 
-        if (notice != null) {
+        if (state.notice != null) {
             Spacer(Modifier.height(16.dp))
-            WarningBanner(message = notice, color = GoFlexAmber)
+            WarningBanner(message = state.notice, color = GoFlexAmber)
         }
 
         Spacer(Modifier.height(24.dp))
@@ -103,12 +109,10 @@ fun SetupScreen(
             Column(Modifier.padding(20.dp)) {
                 OutlinedTextField(
                     value = baseUrl,
-                    onValueChange = {
-                        baseUrl = it
-                        error = null
-                    },
-                    label = { Text(stringResource(R.string.setup_base_url)) },
+                    onValueChange = { baseUrl = it },
+                    label = { Text(stringResource(R.string.login_base_url)) },
                     singleLine = true,
+                    enabled = !state.busy,
                     keyboardOptions = KeyboardOptions(
                         keyboardType = KeyboardType.Uri,
                         imeAction = ImeAction.Next,
@@ -117,14 +121,25 @@ fun SetupScreen(
                 )
                 Spacer(Modifier.height(12.dp))
                 OutlinedTextField(
-                    value = token,
-                    onValueChange = {
-                        token = it
-                        error = null
-                    },
-                    label = { Text(stringResource(R.string.setup_token)) },
+                    value = username,
+                    onValueChange = { username = it },
+                    label = { Text(stringResource(R.string.login_username)) },
                     singleLine = true,
-                    visualTransformation = if (showToken) {
+                    enabled = !state.busy,
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.Text,
+                        imeAction = ImeAction.Next,
+                    ),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Spacer(Modifier.height(12.dp))
+                OutlinedTextField(
+                    value = password,
+                    onValueChange = { password = it },
+                    label = { Text(stringResource(R.string.login_password)) },
+                    singleLine = true,
+                    enabled = !state.busy,
+                    visualTransformation = if (showPassword) {
                         VisualTransformation.None
                     } else {
                         PasswordVisualTransformation()
@@ -133,21 +148,30 @@ fun SetupScreen(
                         keyboardType = KeyboardType.Password,
                         imeAction = ImeAction.Done,
                     ),
+                    keyboardActions = KeyboardActions(
+                        onDone = {
+                            if (!state.busy) onLogin(baseUrl, username, password)
+                        },
+                    ),
                     trailingIcon = {
-                        TextButton(onClick = { showToken = !showToken }) {
-                            Text(if (showToken) "Ocultar" else "Ver")
+                        TextButton(
+                            onClick = { showPassword = !showPassword },
+                            enabled = !state.busy,
+                        ) {
+                            Text(
+                                text = stringResource(
+                                    if (showPassword) R.string.login_hide else R.string.login_show,
+                                ),
+                            )
                         }
-                    },
-                    supportingText = {
-                        Text(stringResource(R.string.setup_token_hint))
                     },
                     modifier = Modifier.fillMaxWidth(),
                 )
 
-                error?.let { message ->
+                if (state.error != null) {
                     Spacer(Modifier.height(8.dp))
                     Text(
-                        text = message,
+                        text = state.error,
                         color = MaterialTheme.colorScheme.error,
                         style = MaterialTheme.typography.bodyMedium,
                     )
@@ -155,15 +179,50 @@ fun SetupScreen(
 
                 Spacer(Modifier.height(20.dp))
                 GoFlexPrimaryButton(
-                    text = stringResource(R.string.setup_action),
-                    onClick = { error = onSave(baseUrl, token) },
+                    text = stringResource(R.string.login_action),
+                    onClick = { onLogin(baseUrl, username, password) },
+                    enabled = !state.busy,
+                    loading = state.busy,
                 )
+
+                if (state.allowDevToken) {
+                    Spacer(Modifier.height(12.dp))
+                    TextButton(
+                        onClick = { showDevMode = !showDevMode },
+                        enabled = !state.busy,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.login_dev_toggle),
+                            color = GoFlexCyanLight,
+                        )
+                    }
+                    if (showDevMode) {
+                        OutlinedTextField(
+                            value = devToken,
+                            onValueChange = { devToken = it },
+                            label = { Text(stringResource(R.string.login_dev_token)) },
+                            singleLine = true,
+                            enabled = !state.busy,
+                            supportingText = {
+                                Text(stringResource(R.string.login_dev_hint))
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        GoFlexPrimaryButton(
+                            text = stringResource(R.string.login_dev_action),
+                            onClick = { onDevToken(baseUrl, devToken) },
+                            enabled = !state.busy,
+                        )
+                    }
+                }
             }
         }
 
         Spacer(Modifier.height(20.dp))
         Text(
-            text = "El token se guarda cifrado en este dispositivo y no se envía a ningún otro lado.",
+            text = stringResource(R.string.login_footer),
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
