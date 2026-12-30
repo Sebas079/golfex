@@ -8,7 +8,7 @@ import {
   refreshWebSession,
   type ApiResult,
 } from "@/lib/api/client";
-import type { WebSessionResponse } from "@/lib/api/schemas";
+import type { UserRole, WebSessionResponse } from "@/lib/api/schemas";
 import {
   getCsrfToken,
   notifySessionExpired,
@@ -36,6 +36,7 @@ const NOW = new Date("2026-12-27T12:00:00.000Z");
 
 function makeSession(options: {
   user?: string;
+  role?: UserRole;
   accessInMs: number;
   absoluteInMs: number;
   csrf?: string;
@@ -46,7 +47,7 @@ function makeSession(options: {
       id: "1a2b3c4d-5e6f-4071-8293-a4b5c6d7e8f9",
       username: options.user ?? "admin",
       display_name: "Admin General",
-      role: "admin",
+      role: options.role ?? "admin",
       must_change_password: false,
     },
     access_token_expires_at: new Date(basis + options.accessInMs).toISOString(),
@@ -526,6 +527,54 @@ describe("AuthProvider", () => {
       username: "admin",
       password: "Clave#1234",
     });
+    expect(replaceMock).toHaveBeenCalledWith("/users");
+  });
+
+  it("redirige a /scan cuando el usuario autenticado es operador", async () => {
+    refreshMock.mockResolvedValue({
+      ok: false,
+      status: 401,
+      problem: null,
+    });
+    loginMock.mockResolvedValue(
+      ok(
+        makeSession({
+          user: "operador1",
+          role: "operador",
+          accessInMs: 15 * 60_000,
+          absoluteInMs: 86_400_000,
+        }),
+      ),
+    );
+
+    function LoginButton() {
+      const auth = useAuth();
+      return (
+        <button
+          type="button"
+          onClick={() => {
+            void auth.login("operador1", "Clave#1234");
+          }}
+        >
+          Ingresar
+        </button>
+      );
+    }
+
+    render(
+      <AuthProvider>
+        <LoginButton />
+        <Probe />
+      </AuthProvider>,
+    );
+    await waitFor(() =>
+      expect(screen.getByTestId("status")).toHaveTextContent("anonymous"),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Ingresar" }));
+
+    await waitFor(() =>
+      expect(screen.getByTestId("status")).toHaveTextContent("authenticated"),
+    );
     expect(replaceMock).toHaveBeenCalledWith("/scan");
   });
 

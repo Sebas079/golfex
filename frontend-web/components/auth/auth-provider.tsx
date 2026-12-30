@@ -20,6 +20,7 @@ import {
 } from "@/lib/api/client";
 import type { WebSessionResponse } from "@/lib/api/schemas";
 import { setCsrfToken, subscribeSessionExpired } from "@/lib/api/session";
+import { homePathForRole } from "@/lib/auth/home";
 import { AUTH_MESSAGES } from "@/lib/auth/messages";
 import {
   computeRefreshDelayMs,
@@ -207,7 +208,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setState({ status: "authenticated", session: result.data, message: null });
         // Con cambio obligatorio solo se permite cambiar la contraseña (T-018).
         router.replace(
-          result.data.user.must_change_password ? "/change-password" : "/scan",
+          result.data.user.must_change_password
+            ? "/change-password"
+            : homePathForRole(result.data.user.role),
         );
       }
       return result;

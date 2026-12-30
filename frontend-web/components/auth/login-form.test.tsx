@@ -96,10 +96,35 @@ describe("LoginForm", () => {
         password: "Clave#1234",
       }),
     );
-    expect(replaceMock).toHaveBeenCalledWith("/scan");
+    expect(replaceMock).toHaveBeenCalledWith("/users");
     expect(await screen.findByText("Sesión iniciada")).toBeInTheDocument();
     expect(screen.getByText("Redirigiendo al portal…")).toBeInTheDocument();
     expect(screen.getByLabelText("Contraseña")).toHaveValue("");
+  });
+
+  it("redirige al deposito cuando el rol es operador", async () => {
+    loginMock.mockResolvedValue({
+      ok: true,
+      status: 200,
+      data: {
+        ...SESSION,
+        user: {
+          ...SESSION.user,
+          username: "operador1",
+          display_name: "Operador Uno",
+          role: "operador",
+        },
+      },
+    });
+    const user = userEvent.setup();
+    await renderLogin();
+
+    await user.type(screen.getByLabelText("Usuario"), "operador1");
+    await user.type(screen.getByLabelText("Contraseña"), "Clave#1234");
+    await user.click(screen.getByRole("button", { name: "Iniciar sesión" }));
+
+    await waitFor(() => expect(replaceMock).toHaveBeenCalledWith("/scan"));
+    expect(await screen.findByText("Sesión iniciada")).toBeInTheDocument();
   });
 
   it.each([
@@ -126,7 +151,7 @@ describe("LoginForm", () => {
       ).toBeInTheDocument();
       expect(screen.queryByText(detail)).not.toBeInTheDocument();
       expect(screen.queryByText("Sesión iniciada")).not.toBeInTheDocument();
-      expect(replaceMock).not.toHaveBeenCalledWith("/scan");
+      expect(replaceMock).not.toHaveBeenCalledWith("/users");
       expect(screen.getByText(AUTH_MESSAGES.lockoutHint)).toBeInTheDocument();
     },
   );
@@ -178,7 +203,7 @@ describe("LoginForm", () => {
       await screen.findByText("Token de seguridad inválido"),
     ).toBeInTheDocument();
     expect(screen.getByText(AUTH_MESSAGES.csrfInvalid)).toBeInTheDocument();
-    expect(replaceMock).not.toHaveBeenCalledWith("/scan");
+    expect(replaceMock).not.toHaveBeenCalledWith("/users");
   });
 
   it("bloquea el formulario mientras envia el login", async () => {
@@ -203,7 +228,7 @@ describe("LoginForm", () => {
     expect(screen.getByLabelText("Usuario")).toBeDisabled();
 
     resolveLogin?.({ ok: true, status: 200, data: SESSION });
-    await waitFor(() => expect(replaceMock).toHaveBeenCalledWith("/scan"));
+    await waitFor(() => expect(replaceMock).toHaveBeenCalledWith("/users"));
     expect(await screen.findByText("Sesión iniciada")).toBeInTheDocument();
   });
 

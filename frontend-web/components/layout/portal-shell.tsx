@@ -10,6 +10,7 @@ import { SiteNav } from "@/components/layout/site-nav";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import type { UserRole } from "@/lib/api/schemas";
+import { homePathForRole } from "@/lib/auth/home";
 import { AUTH_MESSAGES, describeApiFailure } from "@/lib/auth/messages";
 
 /**
@@ -83,7 +84,7 @@ export function PortalShell({
       <header className="border-b border-goflex-navy-light bg-goflex-navy">
         <div className="mx-auto flex max-w-5xl flex-wrap items-center gap-3 px-4 py-3 sm:gap-6">
           <Link
-            href="/scan"
+            href={homePathForRole(session.user.role)}
             aria-label="GoFlex — inicio"
             className="flex items-center gap-2 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-goflex-cyan focus-visible:ring-offset-2 focus-visible:ring-offset-goflex-navy"
           >

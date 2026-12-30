@@ -13,6 +13,7 @@ import {
   describeLoginFailure,
   type ErrorFeedback,
 } from "@/lib/auth/messages";
+import { homePathForRole } from "@/lib/auth/home";
 import {
   validateLoginInput,
   type LoginFieldErrors,
@@ -44,9 +45,11 @@ export function LoginForm() {
   }, []);
 
   useEffect(() => {
-    if (status === "authenticated") {
+    if (status === "authenticated" && session !== null) {
       router.replace(
-        session?.user.must_change_password ? "/change-password" : "/scan",
+        session.user.must_change_password
+          ? "/change-password"
+          : homePathForRole(session.user.role),
       );
     }
   }, [status, session, router]);
